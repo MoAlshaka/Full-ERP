@@ -1,0 +1,285 @@
+/* Modern ERP Design System - Premium Aesthetics */
+
+:root {
+    --primary-gradient: linear-gradient(135deg, #6366f1 0%, #a855f7 100%);
+    --secondary-gradient: linear-gradient(135deg, #3b82f6 0%, #2dd4bf 100%);
+    --glass-bg: rgba(255, 255, 255, 0.7);
+    --glass-border: rgba(255, 255, 255, 0.3);
+    --card-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.07);
+    --text-main: #1e293b;
+    --text-muted: #64748b;
+    --radius-lg: 16px;
+    --radius-md: 12px;
+}
+
+/* Glassmorphic Cards */
+.card-modern {
+    background: var(--glass-bg);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--card-shadow);
+    transition: transform 0.3s ease, box-shadow 0.3s ease;
+    overflow: hidden;
+}
+
+.card-modern:hover {
+    transform: translateY(-5px);
+    box-shadow: 0 12px 40px 0 rgba(31, 38, 135, 0.12);
+}
+
+.card-modern-header {
+    background: transparent;
+    border-bottom: 1px solid rgba(0,0,0,0.05);
+    padding: 1.5rem;
+    font-weight: 700;
+    color: var(--text-main);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+/* Premium Buttons */
+.btn-modern-primary {
+    background: var(--primary-gradient);
+    border: none;
+    color: white;
+    padding: 0.75rem 1.5rem;
+    border-radius: var(--radius-md);
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    box-shadow: 0 4px 15px rgba(99, 102, 241, 0.3);
+    transition: all 0.3s ease;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.btn-modern-primary:hover {
+    box-shadow: 0 6px 20px rgba(99, 102, 241, 0.45);
+    transform: scale(1.02);
+    color: white;
+}
+
+/* Modern Forms */
+.form-group-modern label {
+    font-weight: 600;
+    color: var(--text-muted);
+    margin-bottom: 0.5rem;
+    display: block;
+    font-size: 0.9rem;
+}
+
+.form-control-modern {
+    background: rgba(255, 255, 255, 0.5);
+    border: 2px solid #e2e8f0;
+    border-radius: var(--radius-md);
+    padding: 0.75rem 1rem;
+    transition: all 0.3s ease;
+}
+
+.form-control-modern:focus {
+    border-color: #6366f1;
+    box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.1);
+    background: white;
+    outline: none;
+}
+
+/* Permission Grid Selection */
+.permission-category {
+    background: #f8fafc;
+    border-radius: var(--radius-md);
+    padding: 1.25rem;
+    margin-bottom: 1rem;
+}
+
+.permission-category-title {
+    font-weight: 700;
+    color: #475569;
+    margin-bottom: 1rem;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    border-bottom: 2px solid #e2e8f0;
+    padding-bottom: 0.5rem;
+}
+
+.permission-item {
+    padding: 0.5rem;
+    transition: all 0.2s ease;
+    border-radius: 8px;
+}
+
+.permission-item:hover {
+    background: white;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.05);
+}
+
+.custom-checkbox-modern .custom-control-input:checked ~ .custom-control-label::before {
+    background: var(--primary-gradient);
+    border-color: transparent;
+}
+
+/* Animations */
+@keyframes fadeIn {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+.animate-fade-in {
+    animation: fadeIn 0.5s ease forwards;
+}
+
+/* Absolute RTL Rescue Overhaul for AdminLTE 3 */
+[dir="rtl"] {
+    text-align: right !important;
+    direction: rtl !important;
+}
+
+[dir="rtl"] .wrapper {
+    text-align: right !important;
+}
+
+[dir="rtl"] .main-sidebar {
+    right: 0 !important;
+    left: auto !important;
+    direction: rtl !important;
+}
+
+/* Page Header & Breadcrumbs Alignment */
+[dir="rtl"] .content-header h1 {
+    text-align: right !important;
+    margin-bottom: 0.5rem;
+}
+
+[dir="rtl"] .content-header .breadcrumb {
+    float: left !important;
+    margin: 0 !important;
+    padding: 0 !important;
+}
+
+[dir="rtl"] .content-header .col-sm-6:first-child {
+    text-align: right !important;
+}
+
+[dir="rtl"] .content-header .col-sm-6:last-child {
+    display: flex !important;
+    justify-content: flex-start !important;
+    align-items: center;
+}
+
+/* Force content to respect the right sidebar */
+[dir="rtl"] .content-wrapper,
+[dir="rtl"] .main-footer,
+[dir="rtl"] .main-header {
+    margin-right: 250px !important;
+    margin-left: 0 !important;
+}
+
+/* Sidebar Branding RTL - Balanced & Professional */
+[dir="rtl"] .main-sidebar .brand-link {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    padding-right: 1.2rem !important;
+}
+
+[dir="rtl"] .main-sidebar .brand-link .brand-image {
+    float: none !important;
+    margin-right: 0 !important;
+    margin-left: 0.8rem !important;
+    max-height: 33px;
+    width: auto;
+}
+
+[dir="rtl"] .main-sidebar .brand-link .brand-text {
+    margin-right: 0 !important;
+    font-weight: 400 !important;
+}
+
+/* Sidebar Menu RTL Icons */
+[dir="rtl"] .sidebar .nav-link i:first-child {
+    margin-left: 0.8rem !important;
+    margin-right: 0 !important;
+}
+
+/* Surgical Table Alignment Fix */
+[dir="rtl"] .table, 
+[dir="rtl"] table {
+    text-align: right !important;
+    width: 100% !important;
+}
+
+[dir="rtl"] .table thead th {
+    text-align: right !important;
+    padding-right: 1.5rem !important;
+    padding-left: 1rem !important;
+    vertical-align: middle !important;
+}
+
+[dir="rtl"] .table tbody td {
+    text-align: right !important;
+    padding-right: 1.5rem !important;
+    padding-left: 1rem !important;
+    vertical-align: middle !important;
+}
+
+/* Fix User Identity in Table Index */
+[dir="rtl"] .table .d-flex {
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+}
+
+[dir="rtl"] .table .d-flex .rounded-circle {
+    margin-right: 0 !important;
+    margin-left: 1rem !important;
+}
+
+/* Actions Column Alignment (Left-aligned for aesthetics) */
+[dir="rtl"] .table td.text-right, 
+[dir="rtl"] .table th.text-right {
+    text-align: left !important;
+    padding-left: 1.5rem !important;
+    padding-right: 1rem !important;
+}
+
+/* Form Polish */
+[dir="rtl"] .form-group label {
+    display: block !important;
+    text-align: right !important;
+    width: 100% !important;
+}
+
+/* Sidebar Collapse State */
+[dir="rtl"].sidebar-collapse .main-sidebar {
+    width: 4.6rem !important;
+}
+
+[dir="rtl"].sidebar-collapse .content-wrapper,
+[dir="rtl"].sidebar-collapse .main-header,
+[dir="rtl"].sidebar-collapse .main-footer {
+    margin-right: 4.6rem !important;
+}
+
+[dir="rtl"].sidebar-collapse .main-sidebar .brand-link .brand-text {
+    display: none !important;
+}
+
+/* Card Header Consistency */
+[dir="rtl"] .card-modern-header {
+    display: flex !important;
+    flex-direction: row !important;
+    justify-content: space-between !important;
+    align-items: center !important;
+}
+
+/* Breadcrumb Divider RTL */
+[dir="rtl"] .breadcrumb-item + .breadcrumb-item::before {
+    padding-left: 0.5rem;
+    padding-right: 0.5rem;
+    content: "/";
+}
+
