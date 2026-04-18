@@ -1,10 +1,10 @@
 <!-- Main Sidebar Container -->
-<aside class="main-sidebar sidebar-dark-primary elevation-4">
+<aside class="main-sidebar sidebar-dark-primary sidebar-modern">
     <!-- Brand Logo -->
-    <a href="{{ route('admin.dashboard') }}" class="brand-link">
-        <img src="{{ asset('assets/dist/img/AdminLTELogo.png') }}" alt="AdminLTE Logo" class="brand-image img-circle elevation-3"
-            style="opacity: .8">
-        <span class="brand-text font-weight-light">ERP System</span>
+    <a href="{{ route('admin.dashboard') }}" class="brand-link border-bottom-0">
+        <img src="{{ asset('assets/dist/img/AdminLTELogo.png') }}" alt="ERP Logo" class="brand-image img-circle"
+            style="opacity: .9">
+        <span class="brand-text font-weight-bold ml-2">ERP Admin</span>
     </a>
 
     <!-- Sidebar -->
@@ -29,6 +29,17 @@
                     <a href="{{ route('admin.dashboard') }}" class="nav-link {{ request()->routeIs('admin.dashboard') ? 'active' : '' }}">
                         <i class="nav-icon fas fa-tachometer-alt"></i>
                         <p>{{ ___('Dashboard') }}</p>
+                    </a>
+                </li>
+
+                <li class="nav-item text-muted px-3 mt-3 mb-1 small text-uppercase font-weight-bold">
+                    {{ ___('Core Management') }}
+                </li>
+
+                <li class="nav-item">
+                    <a href="{{ route('admin.tenants.index') }}" class="nav-link {{ request()->routeIs('admin.tenants.*') ? 'active' : '' }}">
+                        <i class="nav-icon fas fa-building"></i>
+                        <p>{{ ___('Tenants') }}</p>
                     </a>
                 </li>
                 

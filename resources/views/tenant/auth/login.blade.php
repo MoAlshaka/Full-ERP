@@ -3,67 +3,47 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>{{ ___('Tenant Login') }} | ERP System</title>
-    <!-- Local Font: Cairo -->
-    <style>
-        @font-face {
-            font-family: 'Cairo';
-            src: url('{{ asset('assets/fonts/Cairo/Cairo-VariableFont_slnt,wght.ttf') }}') format('truetype');
-            font-weight: 200 1000;
-            font-style: normal;
-        }
-    </style>
-    <!-- Font Awesome -->
-    <link rel="stylesheet" href="{{ asset('assets/plugins/fontawesome-free/css/all.min.css') }}">
+    <title>{{ ___('Tenant Portal') }} | ERP System</title>
+    
+    @include('tenant.layouts.header')
     
     <style>
         :root {
-            --primary: #4F46E5;
-            --primary-hover: #4338CA;
-            --bg-color: #F3F4F6;
-            --text-main: #111827;
-            --text-muted: #6B7280;
-            --border-color: #D1D5DB;
+            --primary: #3b82f6;
+            --secondary-gradient: linear-gradient(135deg, #3b82f6 0%, #2dd4bf 100%);
         }
 
         body {
-            margin: 0;
-            padding: 0;
-            font-family: 'Cairo', sans-serif;
-            background-color: var(--bg-color);
-            direction: {{ app()->getLocale() == 'ar' ? 'rtl' : 'ltr' }};
+            background-color: #f8fafc;
             height: 100vh;
             display: flex;
             overflow: hidden;
+            font-family: 'Cairo', sans-serif !important;
         }
 
         .split-layout {
             display: flex;
             width: 100vw;
             height: 100vh;
-        }
-
-        /* Enforce form on the LEFT and image on the RIGHT, overriding RTL natural flex row order if necessary */
-        .split-layout {
             flex-direction: {{ app()->getLocale() == 'ar' ? 'row-reverse' : 'row' }};
         }
 
         .form-side {
             flex: 1;
-            max-width: 50%;
+            max-width: 450px;
             background: #ffffff;
             display: flex;
             align-items: center;
             justify-content: center;
             position: relative;
-            padding: 2rem;
-            box-shadow: 10px 0 30px rgba(0,0,0,0.05);
+            padding: 3rem;
+            box-shadow: 0 0 50px rgba(0,0,0,0.05);
             z-index: 10;
         }
 
         .image-side {
             flex: 1;
-            background: url("{{ asset('assets/img/login-bg.png') }}") center/cover no-repeat;
+            background: url("https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&q=80&w=2070") center/cover no-repeat;
             position: relative;
         }
 
@@ -71,194 +51,157 @@
             content: '';
             position: absolute;
             top:0; left:0; width:100%; height:100%;
-            background: linear-gradient(135deg, rgba(79, 70, 229, 0.4), rgba(17, 24, 39, 0.8));
+            background: linear-gradient(135deg, rgba(59, 130, 246, 0.4), rgba(15, 23, 42, 0.85));
+            backdrop-filter: blur(2px);
         }
 
         .login-container {
             width: 100%;
-            max-width: 420px;
         }
 
         .brand-logo {
-            font-size: 2.5rem;
-            font-weight: 700;
-            color: var(--text-main);
+            font-size: 2.2rem;
+            font-weight: 800;
+            color: #1e293b;
             margin-bottom: 0.5rem;
             display: flex;
             align-items: center;
-            gap: 10px;
+            gap: 12px;
+            font-family: 'Outfit', sans-serif !important;
         }
 
         .brand-logo i {
-            color: var(--primary);
+            background: var(--secondary-gradient);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
         }
 
         .login-subtitle {
             font-size: 1rem;
-            color: var(--text-muted);
+            color: #64748b;
             margin-bottom: 2.5rem;
-        }
-
-        .form-group {
-            margin-bottom: 1.5rem;
-            position: relative;
+            font-weight: 500;
         }
 
         .form-label {
             display: block;
             font-size: 0.875rem;
-            font-weight: 500;
-            color: var(--text-main);
-            margin-bottom: 0.5rem;
+            font-weight: 600;
+            color: #334155;
+            margin-bottom: 0.6rem;
         }
 
-        .form-control {
+        .input-group-modern {
+            position: relative;
+            margin-bottom: 1.5rem;
+        }
+
+        .form-control-modern {
             width: 100%;
             padding: 0.875rem 1rem;
-            padding-{{ app()->getLocale() == 'ar' ? 'right' : 'left' }}: 2.75rem; /* Space for icon */
+            padding-{{ app()->getLocale() == 'ar' ? 'right' : 'left' }}: 3rem;
             font-size: 1rem;
-            color: var(--text-main);
-            background-color: #F9FAFB;
-            border: 1px solid var(--border-color);
-            border-radius: 0.5rem;
+            color: #1e293b;
+            background-color: #f8fafc;
+            border: 2px solid #e2e8f0;
+            border-radius: 12px;
             transition: all 0.3s ease;
-            box-sizing: border-box;
         }
 
-        .form-control:focus {
+        .form-control-modern:focus {
             outline: none;
-            border-color: var(--primary);
+            border-color: #3b82f6;
             background-color: #fff;
-            box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.1);
+            box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.1);
         }
 
         .input-icon {
             position: absolute;
-            top: 2.4rem;
-            {{ app()->getLocale() == 'ar' ? 'right: 1.1rem;' : 'left: 1.1rem;' }}
-            color: var(--text-muted);
+            top: 50%;
+            transform: translateY(-50%);
+            {{ app()->getLocale() == 'ar' ? 'right: 1.2rem;' : 'left: 1.2rem;' }}
+            color: #94a3b8;
             font-size: 1.1rem;
             transition: color 0.3s ease;
         }
 
-        .form-control:focus + .input-icon {
-            color: var(--primary);
+        .form-control-modern:focus + .input-icon {
+            color: #3b82f6;
         }
 
-        .flex-between {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            margin-bottom: 2rem;
-        }
-
-        .checkbox-container {
-            display: flex;
-            align-items: center;
-            gap: 0.5rem;
-            cursor: pointer;
-            font-size: 0.875rem;
-            color: var(--text-muted);
-        }
-
-        .checkbox-container input {
-            accent-color: var(--primary);
-            width: 1rem;
-            height: 1rem;
-            cursor: pointer;
-        }
-
-        .btn-submit {
+        .btn-submit-premium {
             width: 100%;
-            padding: 0.875rem;
-            background-color: var(--primary);
-            color: white;
+            padding: 1rem;
+            background: var(--secondary-gradient);
+            color: white !important;
             border: none;
-            border-radius: 0.5rem;
-            font-size: 1rem;
-            font-weight: 600;
+            border-radius: 12px;
+            font-size: 1.1rem;
+            font-weight: 700;
             cursor: pointer;
-            transition: background-color 0.3s ease, transform 0.1s ease;
+            transition: all 0.3s ease;
             display: flex;
             align-items: center;
             justify-content: center;
-            gap: 10px;
+            gap: 12px;
+            box-shadow: 0 4px 15px rgba(59, 130, 246, 0.3);
+            font-family: 'Outfit', sans-serif !important;
         }
 
-        .btn-submit:hover {
-            background-color: var(--primary-hover);
-        }
-        
-        .btn-submit:active {
-            transform: scale(0.98);
+        .btn-submit-premium:hover {
+            box-shadow: 0 6px 20px rgba(59, 130, 246, 0.5);
+            transform: translateY(-2px);
         }
 
         .alert-error {
-            background-color: #FEE2E2;
-            color: #B91C1C;
+            background-color: #fef2f2;
+            color: #b91c1c;
             padding: 1rem;
-            border-radius: 0.5rem;
+            border-radius: 12px;
             margin-bottom: 1.5rem;
             font-size: 0.875rem;
-            border: 1px solid #F87171;
+            border: 1px solid #fee2e2;
         }
 
-        .alert-error ul {
-            margin: 0;
-            padding-{{ app()->getLocale() == 'ar' ? 'right' : 'left' }}: 1.5rem;
-        }
-
-        /* Language Switcher */
         .lang-switch {
             position: absolute;
             top: 2rem;
             {{ app()->getLocale() == 'ar' ? 'left: 2rem;' : 'right: 2rem;' }}
-            display: flex;
-            gap: 0.5rem;
         }
 
         .lang-btn {
-            padding: 0.5rem 1rem;
-            background: #F3F4F6;
-            color: var(--text-main);
+            padding: 0.6rem 1.2rem;
+            background: #fff;
+            color: #1e293b;
             text-decoration: none;
-            border-radius: 0.375rem;
+            border-radius: 50rem;
             font-size: 0.875rem;
-            font-weight: 500;
-            transition: background 0.2s;
-            border: 1px solid var(--border-color);
+            font-weight: 600;
+            transition: all 0.3s ease;
+            border: 1px solid #e2e8f0;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.03);
         }
 
         .lang-btn:hover {
-            background: #E5E7EB;
+            background: #f8fafc;
+            border-color: #cbd5e1;
         }
 
         @media (max-width: 992px) {
-            .split-layout {
-                flex-direction: column;
-            }
-            .form-side {
-                max-width: 100%;
-                flex: none;
-                height: 100vh;
-            }
-            .image-side {
-                display: none;
-            }
+            .form-side { max-width: 100%; flex: 1; padding: 2rem; }
+            .image-side { display: none; }
         }
     </style>
 </head>
 <body>
 
-    <div class="split-layout">
-        <!-- Form Side -->
+    <div class="split-layout animate-fade-in">
         <div class="form-side">
-            <!-- Language Switcher -->
             <div class="lang-switch">
                 @foreach(LaravelLocalization::getSupportedLocales() as $localeCode => $properties)
                     @if($localeCode != app()->getLocale())
                         <a rel="alternate" hreflang="{{ $localeCode }}" href="{{ LaravelLocalization::getLocalizedURL($localeCode, null, [], true) }}" class="lang-btn">
-                            <i class="fas fa-globe"></i> {{ $properties['native'] }}
+                            <i class="fas fa-globe mr-1"></i> {{ $properties['native'] }}
                         </a>
                     @endif
                 @endforeach
@@ -266,13 +209,13 @@
 
             <div class="login-container">
                 <div class="brand-logo">
-                    <i class="fas fa-building"></i> ERP System
+                    <i class="fas fa-building"></i> ERP PORTAL
                 </div>
-                <div class="login-subtitle">{{ ___('Company Login Portal') }}</div>
+                <div class="login-subtitle">{{ ___('Company Employee Login') }}</div>
 
                 @if($errors->any())
                     <div class="alert-error">
-                        <ul>
+                        <ul class="mb-0">
                             @foreach($errors->all() as $error)
                                 <li>{{ $error }}</li>
                             @endforeach
@@ -283,33 +226,41 @@
                 <form action="{{ route('tenant.login.submit') }}" method="post">
                     @csrf
                     
-                    <div class="form-group">
-                        <label class="form-label" for="email">{{ ___('Email') }}</label>
-                        <input type="email" id="email" name="email" class="form-control" placeholder="admin@erp.com" value="{{ old('email') }}" required autofocus>
-                        <i class="fas fa-envelope input-icon"></i>
+                    <div class="form-group mb-3">
+                        <label class="form-label">{{ ___('Work Email') }}</label>
+                        <div class="input-group-modern">
+                            <input type="email" name="email" class="form-control-modern" placeholder="user@company.com" value="{{ old('email') }}" required autofocus>
+                            <i class="fas fa-envelope input-icon"></i>
+                        </div>
                     </div>
 
-                    <div class="form-group">
-                        <label class="form-label" for="password">{{ ___('Password') }}</label>
-                        <input type="password" id="password" name="password" class="form-control" placeholder="••••••••" required>
-                        <i class="fas fa-lock input-icon"></i>
+                    <div class="form-group mb-4">
+                        <label class="form-label">{{ ___('Password') }}</label>
+                        <div class="input-group-modern">
+                            <input type="password" name="password" class="form-control-modern" placeholder="••••••••" required>
+                            <i class="fas fa-lock input-icon"></i>
+                        </div>
                     </div>
 
-                    <div class="flex-between">
-                        <label class="checkbox-container">
-                            <input type="checkbox" id="remember" name="remember">
-                            <span>{{ ___('Remember Me') }}</span>
-                        </label>
+                    <div class="d-flex justify-content-between align-items-center mb-4">
+                        <div class="custom-control custom-checkbox custom-checkbox-modern">
+                            <input type="checkbox" class="custom-control-input" id="remember" name="remember">
+                            <label class="custom-control-label text-muted small" for="remember">{{ ___('Keep me signed in') }}</label>
+                        </div>
                     </div>
 
-                    <button type="submit" class="btn-submit">
-                        {{ ___('Sign In') }} <i class="fas fa-arrow-{{ app()->getLocale() == 'ar' ? 'left' : 'right' }}"></i>
+                    <button type="submit" class="btn-submit-premium">
+                        {{ ___('Secure Sign In') }} 
+                        <i class="fas fa-arrow-{{ app()->getLocale() == 'ar' ? 'left' : 'right' }}"></i>
                     </button>
                 </form>
+                
+                <p class="text-center mt-5 text-muted small">
+                    &copy; {{ date('Y') }} ERP System. {{ ___('All rights reserved.') }}
+                </p>
             </div>
         </div>
 
-        <!-- Image Side -->
         <div class="image-side"></div>
     </div>
 

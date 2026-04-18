@@ -1,8 +1,9 @@
 @include('tenant.layouts.header')
 
-<body class="hold-transition sidebar-mini layout-fixed layout-navbar-fixed layout-footer-fixed">
+<body
+    class="hold-transition sidebar-mini layout-fixed layout-navbar-fixed layout-footer-fixed {{ app()->getLocale() == 'ar' ? 'rtl' : '' }}">
     <div class="wrapper">
-        
+
         @include('tenant.layouts.navbar')
 
         @include('tenant.layouts.sidebar')
@@ -14,11 +15,13 @@
                 <div class="container-fluid">
                     <div class="row mb-2">
                         <div class="col-sm-6">
-                            <h1 class="m-0 text-dark">@yield('page_title', 'Dashboard')</h1>
+                            <h1 class="m-0 text-dark">@yield('page_title', ___('Dashboard'))</h1>
                         </div><!-- /.col -->
-                        <div class="col-sm-6">
-                            <ol class="breadcrumb float-sm-right">
-                                <li class="breadcrumb-item"><a href="{{ route('tenant.dashboard') }}">Home</a></li>
+                        <div
+                            class="col-sm-6 d-flex {{ app()->getLocale() == 'ar' ? 'justify-content-start' : 'justify-content-end' }}">
+                            <ol class="breadcrumb bg-transparent p-0 m-0">
+                                <li class="breadcrumb-item"><a
+                                        href="{{ route('tenant.dashboard') }}">{{ ___('Home') }}</a></li>
                                 @yield('breadcrumb')
                             </ol>
                         </div><!-- /.col -->
@@ -43,4 +46,4 @@
         </aside>
         <!-- /.control-sidebar -->
 
-@include('tenant.layouts.footer')
+        @include('tenant.layouts.footer')

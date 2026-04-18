@@ -22,6 +22,10 @@ Route::group(
         Route::middleware(['auth:admin'])->group(function() {
             Route::get('/dashboard', [AdminDashboard::class, 'index'])->name('dashboard');
             Route::post('/logout', [App\Http\Controllers\Admin\AuthController::class, 'logout'])->name('logout');
+
+            // Tenants Management
+            Route::resource('tenants', \App\Http\Controllers\Admin\TenantController::class);
+            Route::post('tenants/{tenant}/toggle-status', [\App\Http\Controllers\Admin\TenantController::class, 'toggleStatus'])->name('tenants.toggle-status');
         });
     });
 
@@ -39,6 +43,12 @@ Route::group(
     });
 
     Route::get('/', function () {
+        if (auth('admin')->check()) {
+            return redirect()->route('admin.dashboard');
+        }
+        if (auth()->check()) {
+            return redirect()->route('tenant.dashboard');
+        }
         return redirect()->route('tenant.login');
     });
 });

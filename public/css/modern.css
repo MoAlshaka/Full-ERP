@@ -10,6 +10,74 @@
     --text-muted: #64748b;
     --radius-lg: 16px;
     --radius-md: 12px;
+    --success-color: #28a745;
+}
+
+@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;500;600;700&family=Outfit:wght@400;600;700&display=swap');
+
+* {
+    font-family: 'Cairo', sans-serif;
+}
+
+[dir="rtl"] {
+    text-align: right !important;
+    direction: rtl !important;
+}
+
+/* Unified Action Buttons (Circular) */
+.btn-circle {
+    border-radius: 50% !important;
+    width: 36px !important;
+    height: 36px !important;
+    padding: 0 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    font-size: 14px !important;
+    transition: all 0.3s ease;
+    border: 1px solid transparent;
+}
+
+.btn-circle-info {
+    color: #17a2b8 !important;
+    border-color: #17a2b8 !important;
+    background-color: transparent !important;
+}
+
+.btn-circle-info:hover {
+    background-color: #17a2b8 !important;
+    color: #fff !important;
+    transform: translateY(-2px);
+}
+
+.btn-circle-danger {
+    color: #dc3545 !important;
+    border-color: #dc3545 !important;
+    background-color: transparent !important;
+}
+
+.btn-circle-danger:hover {
+    background-color: #dc3545 !important;
+    color: #fff !important;
+    transform: translateY(-2px);
+}
+
+/* Modern Pill Inputs */
+.form-control-pill {
+    border-radius: 25px !important;
+    padding-left: 1.5rem !important;
+    padding-right: 1.5rem !important;
+    height: calc(2.875rem + 2px) !important;
+    border: 1px solid #e2e8f0 !important;
+    background-color: #f8fafc !important;
+    transition: all 0.3s ease !important;
+}
+
+.form-control-pill:focus {
+    background-color: #fff !important;
+    border-color: #6366f1 !important;
+    box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.1) !important;
+    outline: none !important;
 }
 
 /* Glassmorphic Cards */
@@ -31,7 +99,7 @@
 
 .card-modern-header {
     background: transparent;
-    border-bottom: 1px solid rgba(0,0,0,0.05);
+    border-bottom: 1px solid rgba(0, 0, 0, 0.05);
     padding: 1.5rem;
     font-weight: 700;
     color: var(--text-main);
@@ -40,26 +108,122 @@
     justify-content: space-between;
 }
 
+/* Premium Sidebar (Dark Mode Restore) */
+.main-sidebar.sidebar-modern {
+    background: rgba(30, 41, 59, 0.98) !important;
+    backdrop-filter: blur(15px);
+    border-left: 1px solid rgba(255, 255, 255, 0.05) !important;
+    /* For RTL */
+    border-right: none !important;
+    box-shadow: 0 0 20px rgba(0, 0, 0, 0.2) !important;
+}
+
+.sidebar-modern .nav-sidebar>.nav-item>.nav-link {
+    border-radius: 12px;
+    margin: 4px 12px;
+    padding: 12px 18px;
+    transition: all 0.3s ease;
+    font-weight: 500;
+    color: rgba(255, 255, 255, 0.7) !important;
+}
+
+.sidebar-modern .nav-sidebar>.nav-item>.nav-link i {
+    font-size: 1.1rem;
+    opacity: 0.6;
+}
+
+.sidebar-modern .nav-sidebar>.nav-item>.nav-link.active {
+    background: var(--primary-gradient) !important;
+    color: #fff !important;
+    box-shadow: 0 4px 15px rgba(99, 102, 241, 0.4);
+}
+
+.sidebar-modern .nav-sidebar>.nav-item>.nav-link.active i {
+    opacity: 1;
+}
+
+.sidebar-modern .nav-sidebar>.nav-item>.nav-link:hover:not(.active) {
+    background: rgba(255, 255, 255, 0.05) !important;
+    color: #fff !important;
+}
+
+.sidebar-modern .brand-link {
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05) !important;
+    color: #fff !important;
+}
+
+.sidebar-modern .user-panel {
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05) !important;
+}
+
+.sidebar-modern .user-panel .info a {
+    color: rgba(255, 255, 255, 0.8) !important;
+}
+
+/* Premium Navbar */
+.main-header.navbar-modern {
+    background: rgba(255, 255, 255, 0.8) !important;
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid rgba(0, 0, 0, 0.05) !important;
+    box-shadow: 0 2px 15px rgba(0, 0, 0, 0.02) !important;
+}
+
+/* Soft Badges */
+.badge-soft-primary {
+    background-color: rgba(99, 102, 241, 0.1) !important;
+    color: #4338ca !important;
+}
+
+.badge-soft-success {
+    background-color: rgba(34, 197, 94, 0.1) !important;
+    color: #15803d !important;
+}
+
+.badge-soft-info {
+    background-color: rgba(59, 130, 246, 0.1) !important;
+    color: #1d4ed8 !important;
+}
+
+.badge-soft-warning {
+    background-color: rgba(245, 158, 11, 0.1) !important;
+    color: #b45309 !important;
+}
+
+.badge-soft-danger {
+    background-color: rgba(239, 68, 68, 0.1) !important;
+    color: #b91c1c !important;
+}
+
+.badge-soft-purple {
+    background-color: rgba(168, 85, 247, 0.1) !important;
+    color: #7e22ce !important;
+}
+
+.badge-pill {
+    padding: 0.5em 1.2em !important;
+    font-weight: 600 !important;
+    border-radius: 50rem !important;
+}
+
 /* Premium Buttons */
 .btn-modern-primary {
     background: var(--primary-gradient);
     border: none;
-    color: white;
-    padding: 0.75rem 1.5rem;
-    border-radius: var(--radius-md);
+    color: white !important;
+    padding: 0.75rem 1.75rem;
+    border-radius: 50rem;
     font-weight: 600;
-    letter-spacing: 0.5px;
     box-shadow: 0 4px 15px rgba(99, 102, 241, 0.3);
     transition: all 0.3s ease;
     display: inline-flex;
     align-items: center;
-    gap: 8px;
+    gap: 10px;
 }
 
 .btn-modern-primary:hover {
-    box-shadow: 0 6px 20px rgba(99, 102, 241, 0.45);
-    transform: scale(1.02);
-    color: white;
+    box-shadow: 0 6px 20px rgba(99, 102, 241, 0.5);
+    transform: translateY(-2px);
+    color: white !important;
 }
 
 /* Modern Forms */
@@ -113,18 +277,25 @@
 
 .permission-item:hover {
     background: white;
-    box-shadow: 0 2px 10px rgba(0,0,0,0.05);
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
 }
 
-.custom-checkbox-modern .custom-control-input:checked ~ .custom-control-label::before {
+.custom-checkbox-modern .custom-control-input:checked~.custom-control-label::before {
     background: var(--primary-gradient);
     border-color: transparent;
 }
 
 /* Animations */
 @keyframes fadeIn {
-    from { opacity: 0; transform: translateY(10px); }
-    to { opacity: 1; transform: translateY(0); }
+    from {
+        opacity: 0;
+        transform: translateY(10px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
 }
 
 .animate-fade-in {
@@ -206,7 +377,7 @@
 }
 
 /* Surgical Table Alignment Fix */
-[dir="rtl"] .table, 
+[dir="rtl"] .table,
 [dir="rtl"] table {
     text-align: right !important;
     width: 100% !important;
@@ -239,7 +410,7 @@
 }
 
 /* Actions Column Alignment (Left-aligned for aesthetics) */
-[dir="rtl"] .table td.text-right, 
+[dir="rtl"] .table td.text-right,
 [dir="rtl"] .table th.text-right {
     text-align: left !important;
     padding-left: 1.5rem !important;
@@ -277,9 +448,113 @@
 }
 
 /* Breadcrumb Divider RTL */
-[dir="rtl"] .breadcrumb-item + .breadcrumb-item::before {
+[dir="rtl"] .breadcrumb-item+.breadcrumb-item::before {
     padding-left: 0.5rem;
     padding-right: 0.5rem;
     content: "/";
 }
 
+
+/* Premium Select2 Overrides */
+.select2-container--bootstrap4 .select2-selection {
+    border-radius: 50rem !important;
+    padding: 0.5rem 1rem !important;
+    height: calc(2.25rem + 10px) !important;
+    border: 2px solid #e2e8f0 !important;
+    background-color: #f8fafc !important;
+    transition: all 0.3s ease !important;
+    font-family: 'Cairo', sans-serif !important;
+}
+
+.select2-container--bootstrap4.select2-container--focus .select2-selection {
+    border-color: #6366f1 !important;
+    background-color: #fff !important;
+    box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.1) !important;
+}
+
+.select2-container--bootstrap4 .select2-selection--multiple .select2-selection__choice {
+    background: var(--primary-gradient) !important;
+    border: none !important;
+    color: white !important;
+    border-radius: 50rem !important;
+    padding: 2px 12px !important;
+    margin-top: 6px !important;
+}
+
+.select2-container--bootstrap4 .select2-selection--multiple .select2-selection__choice__remove {
+    color: white !important;
+    margin-right: 5px !important;
+}
+
+.select2-dropdown {
+    border-radius: 15px !important;
+    border: 1px solid rgba(0, 0, 0, 0.05) !important;
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1) !important;
+    overflow: hidden !important;
+    z-index: 1060 !important;
+}
+
+.select2-results__option {
+    padding: 10px 15px !important;
+    font-family: 'Cairo', sans-serif !important;
+}
+
+.select2-container--bootstrap4 .select2-results__option--highlighted {
+    background: var(--primary-gradient) !important;
+}
+
+[dir="rtl"] .select2-container {
+    text-align: right !important;
+}
+
+[dir="rtl"] .select2-selection__arrow {
+    left: 10px !important;
+    right: auto !important;
+}
+
+[dir="rtl"] .select2-selection__rendered {
+    padding-right: 1.5rem !important;
+    padding-left: 2rem !important;
+}
+
+/* --- Action Button Spacing (btn-circle inside btn-group) --- */
+.btn-group .btn-circle + .btn-circle {
+    margin-left: 8px;
+}
+[dir="rtl"] .btn-group .btn-circle + .btn-circle {
+    margin-left: 0;
+    margin-right: 8px;
+}
+
+/* Remove btn-group border-radius override for circle buttons */
+.btn-group .btn-circle {
+    border-radius: 50% !important;
+}
+
+/* --- Select2 RTL Text Fix --- */
+[dir="rtl"] .select2-container--default .select2-selection--single .select2-selection__rendered {
+    text-align: right !important;
+    padding-right: 12px !important;
+    padding-left: 30px !important;
+    direction: rtl !important;
+}
+
+[dir="rtl"] .select2-container--default .select2-selection--single .select2-selection__arrow {
+    left: 8px !important;
+    right: auto !important;
+}
+
+[dir="rtl"] .select2-results__option {
+    text-align: right !important;
+    direction: rtl !important;
+}
+
+/* --- Form Control Pill RTL --- */
+[dir="rtl"] .form-control-pill {
+    text-align: right !important;
+}
+
+/* ========================================================================= */
+/* RTL: Handled by adminlte-rtl.css (loaded conditionally in header.blade)   */
+/* No manual RTL overrides needed here.                                      */
+/* ========================================================================= */

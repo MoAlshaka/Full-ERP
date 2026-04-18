@@ -12,6 +12,7 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->redirectGuestsTo(fn (\Illuminate\Http\Request $request) => $request->is('*/admin*') || $request->is('admin*') ? route('admin.login') : route('tenant.login'));
+        $middleware->redirectUsersTo(fn (\Illuminate\Http\Request $request) => auth('admin')->check() ? route('admin.dashboard') : route('tenant.dashboard'));
         
         $middleware->alias([
             'tenant'                  => \App\Http\Middleware\TenantMiddleware::class,
