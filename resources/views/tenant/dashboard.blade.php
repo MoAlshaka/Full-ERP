@@ -1,117 +1,172 @@
 @extends('tenant.layouts.master')
 
-@section('title', ___('Dashboard') . ' - ERP')
-@section('page_title', ___('Tenant Dashboard'))
+@section('title', ___('Tenant Dashboard'))
 
-@section('breadcrumb')
-    <li class="breadcrumb-item active">{{ ___('Dashboard') }}</li>
-@endsection
+@push('styles')
+<style>
+    .info-card {
+        border: none;
+        border-radius: 15px;
+        transition: transform 0.3s;
+        overflow: hidden;
+    }
+    .info-card:hover { transform: translateY(-5px); }
+    .icon-box {
+        width: 60px;
+        height: 60px;
+        border-radius: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 24px;
+    }
+    .activity-feed {
+        list-style: none;
+        padding-left: 20px;
+        border-left: 2px solid #eee;
+    }
+    .activity-item {
+        position: relative;
+        padding-bottom: 20px;
+    }
+    .activity-item::before {
+        content: '';
+        position: absolute;
+        left: -27px;
+        top: 5px;
+        width: 12px;
+        height: 12px;
+        background: var(--primary);
+        border-radius: 50%;
+        border: 2px solid #fff;
+    }
+</style>
+@endpush
+
+@section('page_title', ___('Business Overview'))
 
 @section('content')
-<div class="container-fluid animate-fade-in">
-    <!-- Welcome Section -->
-    <div class="row mb-4">
-        <div class="col-md-12">
-            <div class="card card-modern border-0 shadow-sm" style="background: var(--secondary-gradient); color: white;">
-                <div class="card-body p-4 d-flex align-items-center justify-content-between">
-                    <div>
-                        <h2 class="font-weight-bold mb-1" style="font-family: 'Outfit', sans-serif;">{{ ___('Hello, ') . auth()->user()->name }}</h2>
-                        <p class="mb-0 opacity-8">{{ ___('Manage your business operations efficiently from your dedicated portal.') }}</p>
-                    </div>
-                    <div class="d-none d-md-block">
-                        <i class="fas fa-store-alt fa-4x opacity-2"></i>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Stats Grid -->
-    <div class="row">
-        @php
-            $stats = [
-                ['label' => 'Total Staff', 'value' => \App\Models\User::where('tenant_id', auth()->user()->tenant_id)->count(), 'icon' => 'fas fa-users', 'color' => 'success', 'trend' => '+2 New'],
-                ['label' => 'Revenue This Month', 'value' => '0 KWD', 'icon' => 'fas fa-chart-line', 'color' => 'primary', 'trend' => '0%'],
-                ['label' => 'Total Orders', 'value' => '0', 'icon' => 'fas fa-shopping-bag', 'color' => 'purple', 'trend' => 'Stable'],
-                ['label' => 'Active Support', 'value' => '1', 'icon' => 'fas fa-headset', 'color' => 'info', 'trend' => 'Normal'],
-            ];
-        @endphp
-
-        @foreach($stats as $stat)
-        <div class="col-lg-3 col-6 mb-4">
-            <div class="card card-modern h-100 border-0 shadow-sm">
-                <div class="card-body p-4">
-                    <div class="d-flex align-items-center justify-content-between mb-3">
-                        <div class="avatar-md bg-soft-{{ $stat['color'] }} text-{{ $stat['color'] }} rounded-circle d-flex align-items-center justify-content-center shadow-sm" style="width: 48px; height: 48px;">
-                            <i class="{{ $stat['icon'] }} fa-lg"></i>
+<div class="content animate-fade-in">
+    <div class="container-fluid">
+        <!-- Stats Row -->
+        <div class="row">
+            <div class="col-lg-3 col-6">
+                <div class="card info-card shadow-sm mb-4">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div>
+                                <h6 class="text-muted mb-1">{{ ___('Monthly Sales') }}</h6>
+                                <h4 class="font-weight-bold mb-0">{{ number_format($totalSales, 2) }} {{ ___('EGP') }}</h4>
+                            </div>
+                            <div class="icon-box bg-soft-success text-success">
+                                <i class="fas fa-shopping-cart"></i>
+                            </div>
                         </div>
-                        <span class="badge badge-soft-{{ $stat['color'] === 'purple' ? 'purple' : $stat['color'] }} px-2 py-1 rounded-pill small font-weight-bold">
-                            {{ $stat['trend'] }}
-                        </span>
                     </div>
-                    <h3 class="font-weight-bold mb-1 text-dark">{{ $stat['value'] }}</h3>
-                    <p class="text-muted small mb-0 text-uppercase font-weight-600 letter-spacing-1">{{ ___($stat['label']) }}</p>
+                </div>
+            </div>
+            <div class="col-lg-3 col-6">
+                <div class="card info-card shadow-sm mb-4">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div>
+                                <h6 class="text-muted mb-1">{{ ___('Monthly Purchases') }}</h6>
+                                <h4 class="font-weight-bold mb-0">{{ number_format($totalPurchases, 2) }} {{ ___('EGP') }}</h4>
+                            </div>
+                            <div class="icon-box bg-soft-danger text-danger">
+                                <i class="fas fa-truck"></i>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-lg-3 col-6">
+                <div class="card info-card shadow-sm mb-4">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div>
+                                <h6 class="text-muted mb-1">{{ ___('Active Leads') }}</h6>
+                                <h4 class="font-weight-bold mb-0">{{ $activeLeads }}</h4>
+                            </div>
+                            <div class="icon-box bg-soft-info text-info">
+                                <i class="fas fa-bullseye"></i>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-lg-3 col-6">
+                <div class="card info-card shadow-sm mb-4">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div>
+                                <h6 class="text-muted mb-1">{{ ___('Team Size') }}</h6>
+                                <h4 class="font-weight-bold mb-0">{{ $totalEmployees }}</h4>
+                            </div>
+                            <div class="icon-box bg-soft-primary text-primary">
+                                <i class="fas fa-users-cog"></i>
+                            </div>
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
-        @endforeach
-    </div>
 
-    <!-- Quick Stats & Recent Activity -->
-    <div class="row">
-        <div class="col-lg-8 mb-4">
-            <div class="card card-modern border-0 shadow-sm h-100">
-                <div class="card-header bg-white border-bottom-0 pt-4 px-4">
-                    <h5 class="font-weight-bold mb-0 text-dark"><i class="fas fa-user-friends mr-2 text-primary"></i> {{ ___('My Team') }}</h5>
+        <div class="row">
+            <!-- Main Chart: Sales vs Purchases -->
+            <div class="col-lg-8">
+                <div class="card card-modern shadow-sm mb-4">
+                    <div class="card-header border-0 bg-transparent py-3">
+                        <h5 class="card-title font-weight-bold">{{ ___('Sales vs Purchases Trend') }}</h5>
+                    </div>
+                    <div class="card-body">
+                        <canvas id="salesChart" height="300"></canvas>
+                    </div>
                 </div>
-                <div class="card-body p-0">
-                    <div class="table-responsive">
-                        <table class="table table-hover align-middle mb-0">
-                            <thead class="bg-light-soft text-muted small text-uppercase">
-                                <tr>
-                                    <th class="px-4 py-3 border-0">{{ ___('User') }}</th>
-                                    <th class="px-4 py-3 border-0">{{ ___('Email') }}</th>
-                                    <th class="px-4 py-3 border-0 text-right">{{ ___('Status') }}</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @foreach(\App\Models\User::where('tenant_id', auth()->user()->tenant_id)->latest()->take(5)->get() as $user)
-                                <tr>
-                                    <td class="px-4 py-3 border-0">
-                                        <div class="d-flex align-items-center">
-                                            <div class="avatar-xs mr-2 bg-primary-soft text-primary rounded-circle d-flex align-items-center justify-content-center" style="width: 32px; height: 32px; font-size: 10px; font-weight: 700;">
-                                                {{ strtoupper(substr($user->name, 0, 1)) }}
-                                            </div>
-                                            <span class="font-weight-600 text-dark">{{ $user->name }}</span>
-                                        </div>
-                                    </td>
-                                    <td class="px-4 py-3 border-0 text-muted small">{{ $user->email }}</td>
-                                    <td class="px-4 py-3 border-0 text-right">
-                                        <span class="badge badge-soft-success px-2 py-1 rounded-pill small">{{ ___('Active') }}</span>
-                                    </td>
-                                </tr>
-                                @endforeach
-                            </tbody>
-                        </table>
+            </div>
+            
+            <!-- Side Activity -->
+            <div class="col-lg-4">
+                <div class="card card-modern shadow-sm mb-4">
+                    <div class="card-header border-0 bg-transparent py-3">
+                        <h5 class="card-title font-weight-bold">{{ ___('Recent Activity') }}</h5>
+                    </div>
+                    <div class="card-body">
+                        <ul class="activity-feed">
+                            @foreach($recentLogs as $log)
+                            <li class="activity-item">
+                                <div class="small font-weight-bold text-dark">{{ $log->user->name ?? 'System' }}</div>
+                                <div class="small text-muted">{{ ___($log->action) }} {{ ___($log->model_type) }}</div>
+                                <div class="x-small text-secondary">{{ $log->created_at->diffForHumans() }}</div>
+                            </li>
+                            @endforeach
+                        </ul>
                     </div>
                 </div>
             </div>
         </div>
-        <div class="col-lg-4 mb-4">
-            <div class="card card-modern border-0 shadow-sm h-100">
-                <div class="card-header bg-white border-bottom-0 pt-4 px-4">
-                    <h5 class="font-weight-bold mb-0 text-dark"><i class="fas fa-layer-group mr-2 text-purple"></i> {{ ___('Business Shortcuts') }}</h5>
+
+        <div class="row">
+            <!-- Chart 2: Leads Growth -->
+            <div class="col-lg-6">
+                <div class="card card-modern shadow-sm mb-4">
+                    <div class="card-header border-0 bg-transparent py-3">
+                        <h5 class="card-title font-weight-bold">{{ ___('Active Campaigns') }}</h5>
+                    </div>
+                    <div class="card-body">
+                        <canvas id="leadsChart" height="250"></canvas>
+                    </div>
                 </div>
-                <div class="card-body p-4">
-                    <a href="{{ route('tenant.users.index') }}" class="btn btn-outline-primary btn-block rounded-pill py-3 mb-3 d-flex align-items-center justify-content-center transition-all hover-lift">
-                        <i class="fas fa-user-plus mr-2"></i> {{ ___('Manage Staff') }}
-                    </a>
-                    <button class="btn btn-outline-info btn-block rounded-pill py-3 mb-3 d-flex align-items-center justify-content-center transition-all hover-lift">
-                        <i class="fas fa-cog mr-2"></i> {{ ___('General Settings') }}
-                    </button>
-                    <button class="btn btn-outline-success btn-block rounded-pill py-3 d-flex align-items-center justify-content-center transition-all hover-lift">
-                        <i class="fas fa-shopping-cart mr-2"></i> {{ ___('Orders Dashboard') }}
-                    </button>
+            </div>
+            <!-- Chart 3: Distribution -->
+            <div class="col-lg-6">
+                <div class="card card-modern shadow-sm mb-4">
+                    <div class="card-header border-0 bg-transparent py-3">
+                        <h5 class="card-title font-weight-bold">{{ ___('Global Stats') }}</h5>
+                    </div>
+                    <div class="card-body">
+                        <canvas id="statsDoughnut" height="250"></canvas>
+                    </div>
                 </div>
             </div>
         </div>
@@ -119,17 +174,71 @@
 </div>
 @endsection
 
-@push('styles')
-<style>
-    .opacity-8 { opacity: 0.8; }
-    .opacity-2 { opacity: 0.2; }
-    .letter-spacing-1 { letter-spacing: 0.5px; }
-    .bg-light-soft { background-color: #fcfdfe; }
-    .bg-soft-primary { background-color: rgba(99, 102, 241, 0.1); }
-    .bg-soft-success { background-color: rgba(34, 197, 94, 0.1); }
-    .bg-soft-purple { background-color: rgba(168, 85, 247, 0.1); }
-    .bg-soft-info { background-color: rgba(59, 130, 246, 0.1); }
-    .text-purple { color: #a855f7; }
-    .hover-lift:hover { transform: translateY(-3px); box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
-</style>
+@push('scripts')
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+$(function() {
+    // 1. Sales vs Purchases Line Chart
+    const salesCtx = document.getElementById('salesChart').getContext('2d');
+    new Chart(salesCtx, {
+        type: 'line',
+        data: {
+            labels: @json($months),
+            datasets: [
+                {
+                    label: "{{ ___('Sales') }}",
+                    data: @json($salesData),
+                    borderColor: '#28a745',
+                    backgroundColor: 'rgba(40, 167, 69, 0.1)',
+                    fill: true,
+                    tension: 0.4
+                },
+                {
+                    label: "{{ ___('Purchases') }}",
+                    data: @json($purchasesData),
+                    borderColor: '#dc3545',
+                    backgroundColor: 'rgba(220, 53, 69, 0.1)',
+                    fill: true,
+                    tension: 0.4
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { position: 'top', labels: { usePointStyle: true } } }
+        }
+    });
+
+    // 2. Leads Growth Bar Chart
+    const leadsCtx = document.getElementById('leadsChart').getContext('2d');
+    new Chart(leadsCtx, {
+        type: 'bar',
+        data: {
+            labels: ['Total Leads'],
+            datasets: [{
+                label: 'Leads',
+                data: [{{ $leadsCount }}],
+                backgroundColor: '#17a2b8',
+                borderRadius: 8
+            }]
+        },
+        options: { maintainAspectRatio: false }
+    });
+
+    // 3. Distribution Doughnut
+    const statCtx = document.getElementById('statsDoughnut').getContext('2d');
+    new Chart(statCtx, {
+        type: 'doughnut',
+        data: {
+            labels: ["{{ ___('Invoices') }}", "{{ ___('Leads') }}", "{{ ___('Employees') }}", "{{ ___('Production') }}"],
+            datasets: [{
+                data: [{{ $totalSales > 0 ? 30 : 0 }}, {{ $leadsCount }}, {{ $totalEmployees }}, {{ $productionCount }}],
+                backgroundColor: ['#28a745', '#17a2b8', '#007bff', '#ffc107']
+            }]
+        },
+        options: { maintainAspectRatio: false, cutout: '70%', plugins: { legend: { position: 'right' } } }
+    });
+});
+</script>
 @endpush

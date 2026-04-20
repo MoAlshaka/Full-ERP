@@ -555,6 +555,69 @@
 }
 
 /* ========================================================================= */
+/* Premium Custom Switches */
+/* ========================================================================= */
+.custom-control.custom-switch { 
+    padding-left: 3.5rem; 
+}
+
+.custom-switch-md .custom-control-label {
+    min-height: 1.75rem; 
+    padding-left: 0.5rem; 
+    line-height: 1.75rem; 
+    cursor: pointer;
+    font-weight: 600;
+}
+.custom-switch-md .custom-control-label::before {
+    height: 1.75rem; 
+    width: 3.5rem; 
+    border-radius: 1.75rem; 
+    left: -3.5rem; 
+    top: 0;
+    background-color: #e2e8f0; 
+    border: none !important; 
+    box-shadow: inset 0 2px 4px rgba(0,0,0,0.06); 
+    transition: background-color 0.3s ease;
+}
+.custom-switch-md .custom-control-label::after {
+    height: 1.45rem; 
+    width: 1.45rem; 
+    border-radius: 50%; 
+    top: 0.15rem; 
+    left: calc(-3.5rem + 0.15rem);
+    background-color: #fff; 
+    box-shadow: 0 2px 5px rgba(0,0,0,0.2) !important; 
+    transition: transform 0.3s cubic-bezier(0.4, 0.0, 0.2, 1) !important;
+}
+.custom-switch-md .custom-control-input:checked ~ .custom-control-label::before { 
+    background-color: #22c55e !important; 
+}
+.custom-switch-md .custom-control-input:checked ~ .custom-control-label::after { 
+    transform: translateX(1.75rem); 
+}
+
+/* RTL Support for Premium Switch */
+[dir="rtl"] .custom-control.custom-switch {
+    padding-right: 3.5rem !important;
+    padding-left: 0 !important;
+}
+[dir="rtl"] .custom-switch-md .custom-control-label {
+    padding-right: 0.5rem !important;
+    padding-left: 0 !important;
+}
+[dir="rtl"] .custom-switch-md .custom-control-label::before {
+    left: auto;
+    right: -3.5rem;
+}
+[dir="rtl"] .custom-switch-md .custom-control-label::after {
+    left: auto;
+    right: calc(-3.5rem + 0.15rem);
+}
+[dir="rtl"] .custom-switch-md .custom-control-input:checked ~ .custom-control-label::after {
+    transform: translateX(-1.75rem);
+}
+
+/* ========================================================================= */
 /* RTL: Handled by adminlte-rtl.css (loaded conditionally in header.blade)   */
 /* No manual RTL overrides needed here.                                      */
 /* ========================================================================= */

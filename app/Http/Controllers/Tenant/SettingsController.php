@@ -1,0 +1,41 @@
+<?php
+
+namespace App\Http\Controllers\Tenant;
+
+use App\Http\Controllers\Controller;
+use App\Models\TenantSetting;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+
+class SettingsController extends Controller
+{
+    public function index()
+    {
+        $settings = [
+            'company_name' => TenantSetting::get('company_name', Auth::user()->tenant->name),
+            'company_email' => TenantSetting::get('company_email', Auth::user()->email),
+            'company_phone' => TenantSetting::get('company_phone', ''),
+            'company_address' => TenantSetting::get('company_address', ''),
+            'currency' => TenantSetting::get('currency', 'EGP'),
+        ];
+        
+        return view('tenant.settings.index', compact('settings'));
+    }
+
+    public function update(Request $request)
+    {
+        $data = $request->validate([
+            'company_name' => 'required|string',
+            'company_email' => 'nullable|email',
+            'company_phone' => 'nullable|string',
+            'company_address' => 'nullable|string',
+            'currency' => 'required|string|max:10',
+        ]);
+
+        foreach ($data as $key => $value) {
+            TenantSetting::set($key, $value);
+        }
+
+        return redirect()->back()->with('success', ___('Settings updated successfully.'));
+    }
+}

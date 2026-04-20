@@ -335,30 +335,7 @@
     .hover-bg-light:hover { background-color: #f8fafc; }
     .transition-all { transition: all 0.3s ease; }
 
-    /* Premium Custom Switch RTL Override */
-    .custom-control.custom-switch { padding-right: 0 !important; padding-left: 0 !important; }
-    .custom-control.custom-switch .custom-control-label {
-        position: relative; display: inline-block; cursor: pointer;
-        padding-right: 3.5rem !important; padding-left: 0 !important; line-height: 1.5rem;
-    }
-    .custom-control.custom-switch .custom-control-label::before,
-    .custom-control.custom-switch .custom-control-label::after {
-        content: ""; position: absolute; border: none !important; box-shadow: none !important; left: auto;
-    }
 
-    /* Medium Switch */
-    .custom-switch-md .custom-control-label { min-height: 1.5rem; padding-right: 3.5rem !important; }
-    .custom-switch-md .custom-control-label::before {
-        height: 1.5rem; width: 3rem; border-radius: 1.5rem; right: 0; top: 0;
-        background-color: #e9ecef; border: 1px solid #ced4da !important; transition: all 0.3s ease;
-    }
-    .custom-switch-md .custom-control-label::after {
-        height: 1.25rem; width: 1.25rem; border-radius: 50%; top: 0.125rem; right: 0.125rem;
-        background-color: #fff; transition: all 0.3s cubic-bezier(0.4, 0.0, 0.2, 1);
-        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3) !important;
-    }
-    .custom-switch-md .custom-control-input:checked~.custom-control-label::before { background-color: #28a745; border-color: #28a745 !important; }
-    .custom-switch-md .custom-control-input:checked~.custom-control-label::after { transform: translateX(-1.5rem); right: 0.125rem; }
 
     [dir="rtl"] .modal-header .close { margin: 0; order: -1; }
     [dir="rtl"] .modal-header .modal-title { margin: 0; text-align: right; flex: 1; }

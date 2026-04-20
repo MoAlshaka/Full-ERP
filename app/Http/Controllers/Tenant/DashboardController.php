@@ -3,16 +3,73 @@
 namespace App\Http\Controllers\Tenant;
 
 use App\Http\Controllers\Controller;
+use App\Models\SalesInvoice;
+use App\Models\PurchaseInvoice;
+use App\Models\Lead;
+use App\Models\Employee;
+use App\Models\AuditLog;
+use App\Models\ProductionOrder;
 use Illuminate\Http\Request;
-use Illuminate\View\View;
+use Illuminate\Support\Facades\Auth;
+use Carbon\Carbon;
 
 class DashboardController extends Controller
 {
-    /**
-     * Show the application dashboard.
-     */
-    public function index(): View
+    public function index()
     {
-        return view('tenant.dashboard');
+        $tenantId = Auth::user()->tenant_id;
+        $now = Carbon::now();
+
+        // 1. Stats Cards (Current Month)
+        $totalSales = SalesInvoice::where('tenant_id', $tenantId)
+            ->whereMonth('invoice_date', $now->month)
+            ->whereYear('invoice_date', $now->year)
+            ->sum('total_amount');
+
+        $totalPurchases = PurchaseInvoice::where('tenant_id', $tenantId)
+            ->whereMonth('invoice_date', $now->month)
+            ->whereYear('invoice_date', $now->year)
+            ->sum('total_amount');
+
+        $activeLeads = Lead::where('tenant_id', $tenantId)->count();
+        $totalEmployees = Employee::where('tenant_id', $tenantId)->count();
+
+        // 2. Chart Data: Sales vs Purchases (Last 6 Months)
+        $months = [];
+        $salesData = [];
+        $purchasesData = [];
+
+        for ($i = 5; $i >= 0; $i--) {
+            $monthDate = Carbon::now()->subMonths($i);
+            $months[] = $monthDate->format('M Y');
+            
+            $salesData[] = SalesInvoice::where('tenant_id', $tenantId)
+                ->whereMonth('invoice_date', $monthDate->month)
+                ->whereYear('invoice_date', $monthDate->year)
+                ->sum('total_amount');
+                
+            $purchasesData[] = PurchaseInvoice::where('tenant_id', $tenantId)
+                ->whereMonth('invoice_date', $monthDate->month)
+                ->whereYear('invoice_date', $monthDate->year)
+                ->sum('total_amount');
+        }
+
+        // 3. Leads Data
+        $leadsCount = Lead::where('tenant_id', $tenantId)->count();
+
+        // 4. Production Orders
+        $productionCount = ProductionOrder::where('tenant_id', $tenantId)->count();
+
+        // 5. Recent Activity
+        $recentLogs = AuditLog::where('tenant_id', $tenantId)
+            ->with('user')
+            ->latest()
+            ->take(6)
+            ->get();
+
+        return view('tenant.dashboard', compact(
+            'totalSales', 'totalPurchases', 'activeLeads', 'totalEmployees',
+            'months', 'salesData', 'purchasesData', 'recentLogs', 'leadsCount', 'productionCount'
+        ));
     }
 }

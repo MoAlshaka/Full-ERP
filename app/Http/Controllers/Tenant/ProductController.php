@@ -1,0 +1,143 @@
+<?php
+
+namespace App\Http\Controllers\Tenant;
+
+use App\Http\Controllers\Controller;
+use App\Models\Product;
+use App\Models\Category;
+use App\Models\Brand;
+use App\Models\Warehouse; // Added
+use App\Services\ProductService;
+use App\Services\InventoryService; // Added
+use Illuminate\Http\Request;
+
+class ProductController extends Controller
+{
+    protected ProductService $productService;
+    protected InventoryService $inventoryService;
+
+    public function __construct(ProductService $productService, InventoryService $inventoryService)
+    {
+        $this->productService = $productService;
+        $this->inventoryService = $inventoryService;
+    }
+
+    public function index(Request $request)
+    {
+        $query = Product::with(['category', 'brand']);
+
+        if ($request->filled('search')) {
+            $query->where('name', 'like', '%' . $request->search . '%')
+                  ->orWhere('sku', 'like', '%' . $request->search . '%')
+                  ->orWhere('barcode', 'like', '%' . $request->search . '%');
+        }
+
+        if ($request->filled('category_id')) {
+            $query->where('category_id', $request->category_id);
+        }
+
+        if ($request->filled('status')) {
+            $query->where('status', $request->status);
+        }
+
+        $products = $query->latest()->paginate(10)->withQueryString();
+        
+        // Data for modals
+        $categories = Category::all();
+        $brands = Brand::all();
+        $warehouses = Warehouse::all(); // Added
+        
+        return view('tenant.products.index', compact('products', 'categories', 'brands', 'warehouses'));
+    }
+
+    public function store(Request $request)
+    {
+        if(!$request->ajax()) abort(403);
+
+        $validated = $request->validate([
+            'name' => 'required|array',
+            'name.en' => 'required|string|max:255',
+            'name.ar' => 'required|string|max:255',
+            'barcode' => 'nullable|string|max:255',
+            'category_id' => 'nullable|exists:categories,id',
+            'brand_id' => 'nullable|exists:brands,id',
+            'cost_price' => 'required|numeric|min:0',
+            'selling_price' => 'required|numeric|min:0',
+            'wholesale_price' => 'required|numeric|min:0',
+            'description' => 'nullable|array',
+            'description.en' => 'nullable|string',
+            'description.ar' => 'nullable|string',
+            'status' => 'required|boolean',
+            'warehouse_id' => 'nullable|exists:warehouses,id', // Added
+            'initial_stock' => 'nullable|numeric|min:0' // Added
+        ]);
+
+        $product = $this->productService->createProduct($validated);
+
+        // Handle Initial Stock if provided
+        if ($request->filled('initial_stock') && $request->filled('warehouse_id') && $request->initial_stock > 0) {
+            $this->inventoryService->adjustStock(
+                $product->id, 
+                $request->warehouse_id, 
+                $request->initial_stock, 
+                'opening', 
+                ___('Initial stock on creation')
+            );
+        }
+
+        return response()->json(['message' => ___('Product created successfully.')]);
+    }
+
+    public function show(Product $product)
+    {
+        $product->load(['category', 'brand']);
+        return view('tenant.products.show', compact('product'));
+    }
+
+    public function edit(Product $product)
+    {
+        $product->name_translations = $product->getTranslations('name');
+        $product->description_translations = $product->getTranslations('description');
+        return response()->json(['data' => $product]);
+    }
+
+    public function update(Request $request, Product $product)
+    {
+        if(!$request->ajax()) abort(403);
+
+        $validated = $request->validate([
+            'name' => 'required|array',
+            'name.en' => 'required|string|max:255',
+            'name.ar' => 'required|string|max:255',
+            'barcode' => 'nullable|string|max:255',
+            'category_id' => 'nullable|exists:categories,id',
+            'brand_id' => 'nullable|exists:brands,id',
+            'cost_price' => 'required|numeric|min:0',
+            'selling_price' => 'required|numeric|min:0',
+            'wholesale_price' => 'required|numeric|min:0',
+            'description' => 'nullable|array',
+            'description.en' => 'nullable|string',
+            'description.ar' => 'nullable|string',
+            'status' => 'required|boolean'
+        ]);
+
+        $product->update($validated);
+        return response()->json(['message' => ___('Product updated successfully.')]);
+    }
+
+    public function destroy(Product $product, Request $request)
+    {
+        $product->delete();
+        if($request->ajax()) {
+            return response()->json(['message' => ___('Deleted successfully.')]);
+        }
+        return back()->with('success', ___('Deleted successfully.'));
+    }
+    public function toggleStatus(Product $product, Request $request)
+    {
+        if(!$request->ajax()) abort(403);
+        $product->status = !$product->status;
+        $product->save();
+        return response()->json(['message' => ___('Status updated successfully.')]);
+    }
+}
