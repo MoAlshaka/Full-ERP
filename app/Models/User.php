@@ -24,7 +24,19 @@ class User extends Authenticatable
         'email',
         'password',
         'tenant_id',
+        'is_owner',
+        'avatar',
     ];
+
+    public function getAvatarUrlAttribute()
+    {
+        return $this->avatar ? asset('storage/' . $this->avatar) : null;
+    }
+
+    public function isOwner(): bool
+    {
+        return (bool) $this->is_owner;
+    }
 
     public function tenant()
     {

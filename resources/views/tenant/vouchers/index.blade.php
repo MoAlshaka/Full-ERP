@@ -11,12 +11,14 @@
 @section('content')
 <div class="content animate-fade-in">
     <div class="container-fluid">
+        @can('create voucher')
         <!-- Add Button -->
         <div class="d-flex mb-3">
             <a href="{{ route('tenant.vouchers.create') }}" class="btn btn-primary" style="border-radius: 50rem; padding: 0.75rem 1.5rem;">
                 <i class="fas fa-plus"></i> {{ ___('New Voucher') }}
             </a>
         </div>
+        @endcan
 
         <div class="card card-modern">
             <div class="card-body p-0">

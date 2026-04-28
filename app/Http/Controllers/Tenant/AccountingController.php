@@ -7,9 +7,20 @@ use App\Models\Account;
 use App\Models\JournalItem;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
 
-class AccountingController extends Controller
+class AccountingController extends Controller implements HasMiddleware
 {
+    public static function middleware(): array
+    {
+        return [
+            new Middleware('permission:view coa', only: ['coa']),
+            new Middleware('permission:view ledger', only: ['ledger']),
+            new Middleware('permission:view reports', only: ['trialBalance', 'profitAndLoss']),
+        ];
+    }
+
     /**
      * Display the Chart of Accounts.
      */

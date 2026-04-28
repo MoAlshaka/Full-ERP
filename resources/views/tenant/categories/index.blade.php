@@ -145,7 +145,7 @@
 
                     <div class="form-group form-group-modern">
                         <label for="parent_id">{{ ___('Parent Category') }} ({{ ___('Optional') }})</label>
-                        <select name="parent_id" class="form-control form-control-modern" id="parent_id">
+                        <select name="parent_id" class="form-control form-control-modern select2" id="parent_id">
                             <option value="">-- {{ ___('No Parent Category') }} --</option>
                             @foreach($parents as $parent)
                                 <option value="{{ $parent->id }}">{{ $parent->name }}</option>
@@ -203,7 +203,6 @@ $(function () {
             data: $(this).serialize(),
             success: function(response) {
                 $('#formModal').modal('hide');
-                toastr.success(response.message);
                 setTimeout(() => location.reload(), 1000);
             },
             error: function(xhr) {
@@ -216,8 +215,6 @@ $(function () {
                     });
                     html += '</ul>';
                     $('#formErrors').removeClass('d-none').html(html);
-                } else {
-                    toastr.error("{{ ___('System error.') }}");
                 }
             }
         });
@@ -257,34 +254,19 @@ $(function () {
             $('#formModal').modal('show');
             $(`[data-id="${id}"]`).html('<i class="fas fa-edit"></i>');
         }).fail(function() {
-            toastr.error("{{ ___('Unable to fetch data.') }}");
             $(`[data-id="${id}"]`).html('<i class="fas fa-edit"></i>');
         });
     });
 
     // Delete
     $('.btn-delete').click(function() {
-        if(!confirm("{{ ___('Are you sure you want to delete?') }}")) return false;
-        
         let id = $(this).data('id');
         let url = urls.destroy.replace(':id', id);
-        $(this).html('<i class="fas fa-spinner fa-spin"></i>').prop('disabled', true);
-
-        $.ajax({
-            url: url,
-            type: 'DELETE',
-            success: function(response) {
-                toastr.success(response.message);
-                setTimeout(() => location.reload(), 1000);
-            },
-            error: function(xhr) {
-                if(xhr.status === 403) {
-                    toastr.error(xhr.responseJSON.message);
-                } else {
-                    toastr.error("{{ ___('Error occurred during deletion.') }}");
-                }
-                $(`[data-id="${id}"]`).html('<i class="fas fa-trash-alt"></i>').prop('disabled', false);
-            }
+        let btn = $(this);
+        
+        confirmDelete(url, function(response) {
+            btn.html('<i class="fas fa-spinner fa-spin"></i>').prop('disabled', true);
+            setTimeout(() => location.reload(), 1000);
         });
     });
 
@@ -298,11 +280,9 @@ $(function () {
             url: url,
             type: 'POST',
             success: function(response) {
-                toastr.success(response.message);
                 checkbox.siblings('label').attr('title', checkbox.prop('checked') ? "{{ ___('Active') }}" : "{{ ___('Inactive') }}");
             },
             error: function() {
-                toastr.error("{{ ___('Failed to update status') }}");
                 checkbox.prop('checked', !checkbox.prop('checked')); // Revert
             }
         });

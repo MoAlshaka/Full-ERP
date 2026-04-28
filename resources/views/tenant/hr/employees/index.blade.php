@@ -11,11 +11,13 @@
 @section('content')
 <div class="content animate-fade-in">
     <div class="container-fluid">
+        @can('manage employees')
         <div class="d-flex mb-3">
             <button class="btn btn-modern-primary" data-toggle="modal" data-target="#addEmployeeModal">
                 <i class="fas fa-plus"></i> {{ ___('Add Employee') }}
             </button>
         </div>
+        @endcan
 
         <div class="card card-modern">
             <div class="card-body p-0">
@@ -73,7 +75,7 @@
                         </div>
                         <div class="col-md-6 form-group form-group-modern">
                             <label>{{ ___('Department') }}</label>
-                            <select name="department_id" class="form-control form-control-modern">
+                            <select name="department_id" class="form-control form-control-modern select2">
                                 <option value="">-- {{ ___('Choose') }} --</option>
                                 @foreach($departments as $dept)
                                     <option value="{{ $dept->id }}">{{ $dept->name }}</option>

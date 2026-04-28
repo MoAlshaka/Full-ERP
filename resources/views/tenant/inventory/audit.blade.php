@@ -69,7 +69,8 @@
                                         <input type="number" step="0.01" name="audit[{{ $index }}][physical_qty]" 
                                                class="form-control form-control-modern physical-input" 
                                                value="{{ $inv->quantity }}"
-                                               style="width: 150px">
+                                               style="width: 150px"
+                                               @cannot('audit stock') readonly @endcannot>
                                     </td>
                                     <td class="text-center">
                                         <span class="diff-badge badge badge-soft-success px-3 py-1">0.00</span>
@@ -89,9 +90,11 @@
                         <div class="text-muted small">
                             <i class="fas fa-info-circle mr-1"></i> {{ ___('System will automatically create adjustment movements for any differences found.') }}
                         </div>
+                        @can('audit stock')
                         <button type="submit" class="btn btn-dark shadow-lg px-5 py-2 font-weight-bold">
                             <i class="fas fa-save mr-1"></i> {{ ___('Process Reconciliation') }}
                         </button>
+                        @endcan
                     </div>
                 </div>
             </div>

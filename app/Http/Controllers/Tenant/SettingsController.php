@@ -6,9 +6,18 @@ use App\Http\Controllers\Controller;
 use App\Models\TenantSetting;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
 
-class SettingsController extends Controller
+class SettingsController extends Controller implements HasMiddleware
 {
+    public static function middleware(): array
+    {
+        return [
+            new Middleware('permission:manage settings'),
+        ];
+    }
+
     public function index()
     {
         $settings = [

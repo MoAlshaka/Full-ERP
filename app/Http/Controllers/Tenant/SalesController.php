@@ -12,9 +12,19 @@ use App\Services\SalesService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
 
-class SalesController extends Controller
+class SalesController extends Controller implements HasMiddleware
 {
+    public static function middleware(): array
+    {
+        return [
+            new Middleware('permission:view sales', only: ['index', 'show']),
+            new Middleware('permission:create sale', only: ['create', 'store', 'complete']),
+            new Middleware('permission:delete sale', only: ['destroy']),
+        ];
+    }
     protected SalesService $salesService;
 
     public function __construct(SalesService $salesService)

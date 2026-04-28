@@ -6,8 +6,19 @@ use App\Http\Controllers\Controller;
 use App\Models\Warehouse;
 use Illuminate\Http\Request;
 
-class WarehouseController extends Controller
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
+
+class WarehouseController extends Controller implements HasMiddleware
 {
+    public static function middleware(): array
+    {
+        return [
+            new Middleware('permission:view inventory', only: ['index', 'show']),
+            new Middleware('permission:manage warehouses', only: ['store', 'edit', 'update', 'destroy', 'toggleStatus']),
+        ];
+    }
+
     public function index(Request $request)
     {
         $query = Warehouse::query();

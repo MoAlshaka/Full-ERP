@@ -18,7 +18,7 @@
                     <div class="row align-items-end">
                         <div class="col-md-4 form-group form-group-modern mb-0">
                             <label>{{ ___('Month') }}</label>
-                            <select name="month" class="form-control form-control-modern" onchange="this.form.submit()">
+                            <select name="month" class="form-control form-control-modern select2" onchange="this.form.submit()">
                                 @for($i=1; $i<=12; $i++)
                                     <option value="{{ sprintf('%02d', $i) }}" {{ $month == $i ? 'selected' : '' }}>{{ date('F', mktime(0, 0, 0, $i, 1)) }}</option>
                                 @endfor

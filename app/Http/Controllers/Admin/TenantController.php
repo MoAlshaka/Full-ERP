@@ -90,6 +90,7 @@ class TenantController extends Controller
                     'email' => $request->admin_email,
                     'password' => Hash::make($request->admin_password),
                     'tenant_id' => $tenant->id,
+                    'is_owner' => 1,
                 ]);
 
                 // 6. Assign Role

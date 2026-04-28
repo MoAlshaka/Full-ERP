@@ -12,9 +12,18 @@ use App\Models\ProductionOrder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Carbon\Carbon;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
 
-class DashboardController extends Controller
+class DashboardController extends Controller implements HasMiddleware
 {
+    public static function middleware(): array
+    {
+        return [
+            // Dashboard should be accessible by all authenticated tenant users
+        ];
+    }
+
     public function index()
     {
         $tenantId = Auth::user()->tenant_id;
@@ -22,13 +31,13 @@ class DashboardController extends Controller
 
         // 1. Stats Cards (Current Month)
         $totalSales = SalesInvoice::where('tenant_id', $tenantId)
-            ->whereMonth('invoice_date', $now->month)
-            ->whereYear('invoice_date', $now->year)
+            ->whereMonth('date', $now->month)
+            ->whereYear('date', $now->year)
             ->sum('total_amount');
 
         $totalPurchases = PurchaseInvoice::where('tenant_id', $tenantId)
-            ->whereMonth('invoice_date', $now->month)
-            ->whereYear('invoice_date', $now->year)
+            ->whereMonth('date', $now->month)
+            ->whereYear('date', $now->year)
             ->sum('total_amount');
 
         $activeLeads = Lead::where('tenant_id', $tenantId)->count();
@@ -44,13 +53,13 @@ class DashboardController extends Controller
             $months[] = $monthDate->format('M Y');
             
             $salesData[] = SalesInvoice::where('tenant_id', $tenantId)
-                ->whereMonth('invoice_date', $monthDate->month)
-                ->whereYear('invoice_date', $monthDate->year)
+                ->whereMonth('date', $monthDate->month)
+                ->whereYear('date', $monthDate->year)
                 ->sum('total_amount');
                 
             $purchasesData[] = PurchaseInvoice::where('tenant_id', $tenantId)
-                ->whereMonth('invoice_date', $monthDate->month)
-                ->whereYear('invoice_date', $monthDate->year)
+                ->whereMonth('date', $monthDate->month)
+                ->whereYear('date', $monthDate->year)
                 ->sum('total_amount');
         }
 

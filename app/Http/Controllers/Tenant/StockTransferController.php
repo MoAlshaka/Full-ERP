@@ -8,12 +8,19 @@ use App\Models\StockTransferItem;
 use App\Models\Warehouse;
 use App\Models\Product;
 use App\Services\InventoryService;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
 
-class StockTransferController extends Controller
+class StockTransferController extends Controller implements HasMiddleware
 {
+    public static function middleware(): array
+    {
+        return [
+            new Middleware('permission:view inventory', only: ['index']),
+            new Middleware('permission:transfer stock', only: ['store']),
+        ];
+    }
     protected InventoryService $inventoryService;
 
     public function __construct(InventoryService $inventoryService)

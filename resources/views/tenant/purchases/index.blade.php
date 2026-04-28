@@ -10,12 +10,14 @@
 @section('content')
 <div class="content animate-fade-in">
     <div class="container-fluid">
+        @can('create purchase')
         <!-- Action Button -->
         <div class="d-flex mb-3">
             <a href="{{ route('tenant.purchases.create') }}" class="btn btn-success" style="border-radius: 50rem; padding: 0.75rem 1.5rem;">
                 <i class="fas fa-plus"></i> {{ ___('Create New Invoice') }}
             </a>
         </div>
+        @endcan
 
         <!-- Filters -->
         <div class="card card-modern mb-4">
@@ -102,6 +104,7 @@
                                         <a href="{{ route('tenant.purchases.show', $invoice->id) }}" class="btn btn-circle btn-circle-info mx-1" title="{{ ___('View') }}">
                                             <i class="fas fa-eye"></i>
                                         </a>
+                                        @can('create purchase')
                                         @if($invoice->status === 'draft')
                                         <form action="{{ route('tenant.purchases.complete', $invoice->id) }}" method="POST" class="d-inline ml-1">
                                             @csrf
@@ -110,6 +113,7 @@
                                             </button>
                                         </form>
                                         @endif
+                                        @endcan
                                     </div>
                                 </td>
                             </tr>

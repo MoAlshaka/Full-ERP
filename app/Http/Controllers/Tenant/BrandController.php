@@ -6,8 +6,19 @@ use App\Http\Controllers\Controller;
 use App\Models\Brand;
 use Illuminate\Http\Request;
 
-class BrandController extends Controller
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
+
+class BrandController extends Controller implements HasMiddleware
 {
+    public static function middleware(): array
+    {
+        return [
+            new Middleware('permission:view inventory', only: ['index', 'show']),
+            new Middleware('permission:manage brands', only: ['store', 'edit', 'update', 'destroy', 'toggleStatus']),
+        ];
+    }
+
     public function index(Request $request)
     {
         $query = Brand::query();

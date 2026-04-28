@@ -10,9 +10,18 @@ use App\Models\Warehouse; // Added
 use App\Services\ProductService;
 use App\Services\InventoryService; // Added
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
 
-class ProductController extends Controller
+class ProductController extends Controller implements HasMiddleware
 {
+    public static function middleware(): array
+    {
+        return [
+            new Middleware('permission:view inventory', only: ['index', 'show']),
+            new Middleware('permission:manage products', only: ['store', 'edit', 'update', 'destroy', 'toggleStatus']),
+        ];
+    }
     protected ProductService $productService;
     protected InventoryService $inventoryService;
 

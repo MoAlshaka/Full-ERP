@@ -6,8 +6,19 @@ use App\Http\Controllers\Controller;
 use App\Models\Customer;
 use Illuminate\Http\Request;
 
-class CustomerController extends Controller
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
+
+class CustomerController extends Controller implements HasMiddleware
 {
+    public static function middleware(): array
+    {
+        return [
+            new Middleware('permission:view sales', only: ['index']),
+            new Middleware('permission:manage customers', only: ['store', 'edit', 'update', 'destroy', 'toggleStatus']),
+        ];
+    }
+
     public function index(Request $request)
     {
         $query = Customer::query();
@@ -67,7 +78,13 @@ class CustomerController extends Controller
 
     public function destroy(Customer $customer, Request $request)
     {
+        // Revert Lead status if this customer was originally a lead
+        if ($customer->lead_id) {
+            \App\Models\Lead::where('id', $customer->lead_id)->update(['status' => 'interested']);
+        }
+
         $customer->delete();
+        
         if($request->ajax()) {
             return response()->json(['message' => ___('Deleted successfully.')]);
         }

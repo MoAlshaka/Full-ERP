@@ -102,7 +102,10 @@ Route::group(
             Route::group(['prefix' => 'crm', 'as' => 'crm.'], function() {
                 Route::get('leads', [\App\Http\Controllers\Tenant\CRMController::class, 'leadsIndex'])->name('leads.index');
                 Route::post('leads', [\App\Http\Controllers\Tenant\CRMController::class, 'leadsStore'])->name('leads.store');
+                Route::get('leads/{lead}/edit', [\App\Http\Controllers\Tenant\CRMController::class, 'leadsEdit'])->name('leads.edit');
+                Route::patch('leads/{lead}', [\App\Http\Controllers\Tenant\CRMController::class, 'leadsUpdate'])->name('leads.update');
                 Route::get('leads/{lead}/convert', [\App\Http\Controllers\Tenant\CRMController::class, 'convertLead'])->name('leads.convert');
+                Route::delete('leads/{lead}', [\App\Http\Controllers\Tenant\CRMController::class, 'leadsDestroy'])->name('leads.destroy');
                 
                 Route::get('pipeline', [\App\Http\Controllers\Tenant\CRMController::class, 'pipeline'])->name('pipeline');
                 Route::post('deals', [\App\Http\Controllers\Tenant\CRMController::class, 'dealsStore'])->name('deals.store');
@@ -113,6 +116,9 @@ Route::group(
             Route::group(['prefix' => 'hr', 'as' => 'hr.'], function() {
                 Route::get('departments', [\App\Http\Controllers\Tenant\HRController::class, 'departmentsIndex'])->name('departments.index');
                 Route::post('departments', [\App\Http\Controllers\Tenant\HRController::class, 'departmentsStore'])->name('departments.store');
+                Route::get('departments/{department}/edit', [\App\Http\Controllers\Tenant\HRController::class, 'departmentsEdit'])->name('departments.edit');
+                Route::put('departments/{department}', [\App\Http\Controllers\Tenant\HRController::class, 'departmentsUpdate'])->name('departments.update');
+                Route::delete('departments/{department}', [\App\Http\Controllers\Tenant\HRController::class, 'departmentsDestroy'])->name('departments.destroy');
                 
                 Route::get('employees', [\App\Http\Controllers\Tenant\HRController::class, 'employeesIndex'])->name('employees.index');
                 Route::post('employees', [\App\Http\Controllers\Tenant\HRController::class, 'employeesStore'])->name('employees.store');
@@ -142,6 +148,10 @@ Route::group(
                 Route::get('/', [\App\Http\Controllers\Tenant\SettingsController::class, 'index'])->name('index');
                 Route::post('/', [\App\Http\Controllers\Tenant\SettingsController::class, 'update'])->name('update');
             });
+
+            // Profile
+            Route::get('/profile', [\App\Http\Controllers\Tenant\ProfileController::class, 'index'])->name('profile.index');
+            Route::post('/profile', [\App\Http\Controllers\Tenant\ProfileController::class, 'update'])->name('profile.update');
 
             Route::post('/logout', [App\Http\Controllers\Tenant\AuthController::class, 'logout'])->name('logout');
         });

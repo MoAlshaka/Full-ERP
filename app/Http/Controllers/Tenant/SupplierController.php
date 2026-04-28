@@ -6,8 +6,19 @@ use App\Http\Controllers\Controller;
 use App\Models\Supplier;
 use Illuminate\Http\Request;
 
-class SupplierController extends Controller
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
+
+class SupplierController extends Controller implements HasMiddleware
 {
+    public static function middleware(): array
+    {
+        return [
+            new Middleware('permission:view purchases', only: ['index']),
+            new Middleware('permission:manage suppliers', only: ['store', 'edit', 'update', 'destroy', 'toggleStatus']),
+        ];
+    }
+
     public function index(Request $request)
     {
         $query = Supplier::query();

@@ -241,6 +241,13 @@
     border-radius: var(--radius-md);
     padding: 0.75rem 1rem;
     transition: all 0.3s ease;
+    color: var(--text-main) !important;
+    font-weight: 500;
+}
+
+.form-control-modern::placeholder {
+    color: var(--text-muted) !important;
+    opacity: 0.7;
 }
 
 .form-control-modern:focus {
@@ -248,6 +255,7 @@
     box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.1);
     background: white;
     outline: none;
+    color: var(--text-main) !important;
 }
 
 /* Permission Grid Selection */
@@ -457,13 +465,34 @@
 
 /* Premium Select2 Overrides */
 .select2-container--bootstrap4 .select2-selection {
-    border-radius: 50rem !important;
-    padding: 0.5rem 1rem !important;
-    height: calc(2.25rem + 10px) !important;
+    border-radius: var(--radius-md) !important;
+    padding: 0 !important;
+    height: calc(2.875rem + 2px) !important;
     border: 2px solid #e2e8f0 !important;
     background-color: #f8fafc !important;
     transition: all 0.3s ease !important;
     font-family: 'Cairo', sans-serif !important;
+    position: relative !important;
+}
+
+.select2-container--bootstrap4 .select2-selection__rendered {
+    color: var(--text-main) !important;
+    font-weight: 600 !important;
+    line-height: calc(2.875rem - 2px) !important;
+    padding-left: 1.25rem !important;
+    padding-right: 1.25rem !important;
+}
+
+.select2-container--bootstrap4 .select2-selection__placeholder {
+    color: var(--text-muted) !important;
+    font-weight: 400 !important;
+    line-height: calc(2.875rem - 2px) !important;
+}
+
+.select2-container--bootstrap4 .select2-selection--single .select2-selection__arrow {
+    top: 50% !important;
+    transform: translateY(-50%) !important;
+    height: 100% !important;
 }
 
 .select2-container--bootstrap4.select2-container--focus .select2-selection {
@@ -507,14 +536,21 @@
     text-align: right !important;
 }
 
-[dir="rtl"] .select2-selection__arrow {
+[dir="rtl"] .select2-container--bootstrap4 .select2-selection__rendered {
+    text-align: right !important;
+    padding-right: 1rem !important;
+    padding-left: 2rem !important;
+    direction: rtl !important;
+}
+
+[dir="rtl"] .select2-container--bootstrap4 .select2-selection__arrow {
     left: 10px !important;
     right: auto !important;
 }
 
-[dir="rtl"] .select2-selection__rendered {
-    padding-right: 1.5rem !important;
-    padding-left: 2rem !important;
+[dir="rtl"] .select2-results__option {
+    text-align: right !important;
+    direction: rtl !important;
 }
 
 /* --- Action Button Spacing (btn-circle inside btn-group) --- */
@@ -529,24 +565,6 @@
 /* Remove btn-group border-radius override for circle buttons */
 .btn-group .btn-circle {
     border-radius: 50% !important;
-}
-
-/* --- Select2 RTL Text Fix --- */
-[dir="rtl"] .select2-container--default .select2-selection--single .select2-selection__rendered {
-    text-align: right !important;
-    padding-right: 12px !important;
-    padding-left: 30px !important;
-    direction: rtl !important;
-}
-
-[dir="rtl"] .select2-container--default .select2-selection--single .select2-selection__arrow {
-    left: 8px !important;
-    right: auto !important;
-}
-
-[dir="rtl"] .select2-results__option {
-    text-align: right !important;
-    direction: rtl !important;
 }
 
 /* --- Form Control Pill RTL --- */
@@ -615,6 +633,50 @@
 }
 [dir="rtl"] .custom-switch-md .custom-control-input:checked ~ .custom-control-label::after {
     transform: translateX(-1.75rem);
+}
+
+/* ========================================================================= */
+/* SweetAlert2 Premium Styling */
+/* ========================================================================= */
+.swal2-modern-popup {
+    border-radius: var(--radius-lg) !important;
+    padding: 2rem !important;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.15) !important;
+    border: 1px solid var(--glass-border) !important;
+    background: rgba(255, 255, 255, 0.98) !important;
+    backdrop-filter: blur(10px);
+}
+
+.swal2-title {
+    font-family: 'Cairo', sans-serif !important;
+    font-weight: 700 !important;
+    color: var(--text-main) !important;
+    font-size: 1.5rem !important;
+}
+
+.swal2-html-container {
+    font-family: 'Cairo', sans-serif !important;
+    color: var(--text-muted) !important;
+    font-size: 1.1rem !important;
+}
+
+.swal2-confirm {
+    border-radius: 50rem !important;
+    padding: 12px 30px !important;
+    font-weight: 600 !important;
+    font-family: 'Cairo', sans-serif !important;
+}
+
+.swal2-cancel {
+    border-radius: 50rem !important;
+    padding: 12px 30px !important;
+    font-weight: 600 !important;
+    font-family: 'Cairo', sans-serif !important;
+}
+
+/* RTL Support for SweetAlert */
+[dir="rtl"] .swal2-actions {
+    flex-direction: row-reverse !important;
 }
 
 /* ========================================================================= */

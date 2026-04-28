@@ -12,9 +12,23 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Auth;
 
-class HRController extends Controller
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
+
+class HRController extends Controller implements HasMiddleware
 {
     protected AccountingService $accountingService;
+
+    public static function middleware(): array
+    {
+        return [
+            new Middleware('permission:view employees', only: ['employeesIndex']),
+            new Middleware('permission:manage employees', only: ['employeesStore']),
+            new Middleware('permission:manage departments', only: ['departmentsIndex', 'departmentsStore', 'departmentsEdit', 'departmentsUpdate', 'departmentsDestroy']),
+            new Middleware('permission:manage attendance', only: ['attendanceIndex', 'attendanceStore']),
+            new Middleware('permission:manage payroll', only: ['payrollIndex', 'payrollProcess', 'payrollPay']),
+        ];
+    }
 
     public function __construct(AccountingService $accountingService)
     {
@@ -32,9 +46,57 @@ class HRController extends Controller
 
     public function departmentsStore(Request $request)
     {
-        $request->validate(['name' => 'required|string']);
-        Department::create(['name' => $request->name, 'tenant_id' => Auth::user()->tenant_id]);
+        $validated = $request->validate([
+            'name' => 'required|array',
+            'name.en' => 'required|string|max:255',
+            'name.ar' => 'required|string|max:255',
+        ]);
+
+        Department::create(array_merge($validated, ['tenant_id' => Auth::user()->tenant_id]));
+        
+        if($request->ajax()) {
+            return response()->json(['message' => ___('Department created.')]);
+        }
         return redirect()->back()->with('success', ___('Department created.'));
+    }
+
+    public function departmentsEdit(Department $department)
+    {
+        $department->name_translations = $department->getTranslations('name');
+        return response()->json(['data' => $department]);
+    }
+
+    public function departmentsUpdate(Request $request, Department $department)
+    {
+        $validated = $request->validate([
+            'name' => 'required|array',
+            'name.en' => 'required|string|max:255',
+            'name.ar' => 'required|string|max:255',
+        ]);
+
+        $department->update($validated);
+
+        if($request->ajax()) {
+            return response()->json(['message' => ___('Department updated.')]);
+        }
+        return redirect()->back()->with('success', ___('Department updated.'));
+    }
+
+    public function departmentsDestroy(Department $department, Request $request)
+    {
+        if ($department->employees()->count() > 0) {
+            if($request->ajax()) {
+                return response()->json(['message' => ___('Cannot delete department because it has employees.')], 403);
+            }
+            return back()->with('error', ___('Cannot delete department because it has employees.'));
+        }
+
+        $department->delete();
+
+        if($request->ajax()) {
+            return response()->json(['message' => ___('Deleted successfully.')]);
+        }
+        return back()->with('success', ___('Deleted successfully.'));
     }
 
     /**

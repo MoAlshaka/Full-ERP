@@ -8,13 +8,22 @@ use App\Models\BOMItem;
 use App\Models\Product;
 use App\Models\ProductionOrder;
 use App\Models\Warehouse;
-use App\Services\ManufacturingService;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
 
-class MRPController extends Controller
+class MRPController extends Controller implements HasMiddleware
 {
+    public static function middleware(): array
+    {
+        return [
+            new Middleware('permission:view boms', only: ['bomsIndex']),
+            new Middleware('permission:manage boms', only: ['bomsCreate', 'bomsStore']),
+            new Middleware('permission:view production', only: ['productionIndex', 'productionCreate']),
+            new Middleware('permission:manage production', only: ['productionStore', 'productionComplete']),
+        ];
+    }
     protected ManufacturingService $mrpService;
 
     public function __construct(ManufacturingService $mrpService)

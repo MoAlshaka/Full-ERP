@@ -22,7 +22,7 @@ return new class extends Migration
             $table->string('status')->default('completed'); // pending, completed, cancelled
             $table->timestamps();
 
-            $table->index(['tenant_id', 'from_warehouse_id', 'to_warehouse_id']);
+            $table->index(['tenant_id', 'from_warehouse_id', 'to_warehouse_id'], 'idx_trans_tenant_wh');
             $table->foreign('from_warehouse_id')->references('id')->on('warehouses')->onDelete('cascade');
             $table->foreign('to_warehouse_id')->references('id')->on('warehouses')->onDelete('cascade');
         });

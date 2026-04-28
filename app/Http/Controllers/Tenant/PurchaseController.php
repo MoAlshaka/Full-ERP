@@ -12,9 +12,18 @@ use App\Services\PurchaseService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
 
-class PurchaseController extends Controller
+class PurchaseController extends Controller implements HasMiddleware
 {
+    public static function middleware(): array
+    {
+        return [
+            new Middleware('permission:view purchases', only: ['index', 'show']),
+            new Middleware('permission:create purchase', only: ['create', 'store', 'complete']),
+        ];
+    }
     protected PurchaseService $purchaseService;
 
     public function __construct(PurchaseService $purchaseService)

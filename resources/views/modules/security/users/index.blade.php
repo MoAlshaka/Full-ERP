@@ -42,11 +42,25 @@
                                 <td class="px-4 py-4">{{ $loop->iteration }}</td>
                                 <td class="py-4">
                                     <div class="d-flex align-items-center">
-                                        <div class="rounded-circle bg-primary text-white d-flex align-items-center justify-content-center mr-3" style="width: 40px; height: 40px; font-weight: 700;">
-                                            {{ strtoupper(substr($user->name, 0, 1)) }}
+                                        <div class="rounded-circle d-flex align-items-center justify-content-center mr-3 shadow-sm border overflow-hidden" 
+                                             style="width: 44px; height: 44px;">
+                                            @if($user->avatar_url)
+                                                <img src="{{ $user->avatar_url }}" style="width: 100%; height: 100%; object-fit: cover;">
+                                            @else
+                                                <div class="bg-primary text-white w-100 h-100 d-flex align-items-center justify-content-center" style="font-weight: 700;">
+                                                    {{ strtoupper(substr($user->name, 0, 1)) }}
+                                                </div>
+                                            @endif
                                         </div>
                                         <div>
-                                            <div class="font-weight-bold text-dark">{{ $user->name }}</div>
+                                            <div class="font-weight-bold text-dark d-flex align-items-center">
+                                                {{ $user->name }}
+                                                @if($user->is_owner)
+                                                    <span class="badge badge-soft-warning ml-2" style="font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px;">
+                                                        <i class="fas fa-crown mr-1"></i> {{ ___('Owner') }}
+                                                    </span>
+                                                @endif
+                                            </div>
                                             <div class="text-muted small">{{ $user->email }}</div>
                                         </div>
                                     </div>
@@ -68,6 +82,7 @@
                                     <a href="{{ route('tenant.users.edit', $user->id) }}" class="btn btn-light btn-sm rounded-circle p-2 mx-1 shadow-sm" title="{{ ___('Edit User') }}">
                                         <i class="fas fa-pencil-alt text-info"></i>
                                     </a>
+                                    @if(!$user->isOwner())
                                     <form action="{{ route('tenant.users.destroy', $user->id) }}" method="POST" class="d-inline-block">
                                         @csrf
                                         @method('DELETE')
@@ -75,6 +90,7 @@
                                             <i class="fas fa-trash-alt text-danger"></i>
                                         </button>
                                     </form>
+                                    @endif
                                 </td>
                             </tr>
                             @empty

@@ -9,9 +9,17 @@ use App\Models\Supplier;
 use App\Models\Account;
 use App\Services\VoucherService;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
 
-class VoucherController extends Controller
+class VoucherController extends Controller implements HasMiddleware
 {
+    public static function middleware(): array
+    {
+        return [
+            new Middleware('permission:create voucher'),
+        ];
+    }
     protected VoucherService $voucherService;
 
     public function __construct(VoucherService $voucherService)

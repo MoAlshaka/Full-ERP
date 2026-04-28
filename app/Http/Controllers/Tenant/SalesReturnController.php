@@ -9,13 +9,18 @@ use App\Models\Customer;
 use App\Models\Warehouse;
 use App\Models\Product;
 use App\Models\SalesInvoice;
-use App\Services\SalesService;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
 
-class SalesReturnController extends Controller
+class SalesReturnController extends Controller implements HasMiddleware
 {
+    public static function middleware(): array
+    {
+        return [
+            new Middleware('permission:view sales returns'),
+        ];
+    }
     protected SalesService $salesService;
 
     public function __construct(SalesService $salesService)

@@ -28,7 +28,9 @@ class AuthController extends Controller
 
         if ($this->authService->login($credentials, $remember, 'admin')) {
             $request->session()->regenerate();
-            return redirect()->intended(route('admin.dashboard'));
+            // Clear intended to avoid redirecting to tenant routes if left from previous session
+            $request->session()->forget('url.intended');
+            return redirect()->route('admin.dashboard');
         }
 
         return back()->withErrors([

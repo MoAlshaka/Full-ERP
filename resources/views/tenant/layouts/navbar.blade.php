@@ -45,12 +45,16 @@
         <!-- User -->
         <li class="nav-item dropdown">
             <a class="nav-link" data-toggle="dropdown" href="#">
-                <i class="fas fa-user-circle mr-1"></i>
+                @if(auth()->user()->avatar_url)
+                    <img src="{{ auth()->user()->avatar_url }}" class="rounded-circle mr-1 shadow-sm" style="width: 30px; height: 30px; object-fit: cover; border: 2px solid #fff;">
+                @else
+                    <i class="fas fa-user-circle mr-1"></i>
+                @endif
                 {{ auth()->user()->name ?? 'User' }}
                 <i class="fas fa-caret-down ml-1"></i>
             </a>
             <div class="dropdown-menu dropdown-menu-right">
-                <a href="#" class="dropdown-item"><i class="fas fa-user mr-2"></i> Profile</a>
+                <a href="{{ route('tenant.profile.index') }}" class="dropdown-item"><i class="fas fa-user mr-2"></i> Profile</a>
                 <div class="dropdown-divider"></div>
                 <form method="POST" action="{{ route('tenant.logout') }}">
                     @csrf

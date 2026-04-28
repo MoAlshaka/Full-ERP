@@ -16,11 +16,13 @@
             <h2 class="font-weight-bold text-dark mb-1" style="font-family: 'Outfit', sans-serif;">{{ ___('Staff Management') }}</h2>
             <p class="text-muted">{{ ___('Manage your team members, roles and platform accessibility.') }}</p>
         </div>
+        @can('create users')
         <div class="col-md-6 text-right">
             <button type="button" class="btn btn-modern-primary btn-lg shadow-sm px-4" data-toggle="modal" data-target="#addUserModal">
                 <i class="fas fa-user-plus mr-2"></i> {{ ___('Add New Member') }}
             </button>
         </div>
+        @endcan
     </div>
 
     <!-- Filter Bar -->
@@ -103,6 +105,7 @@
                             </td>
                             <td class="px-4 text-right">
                                 <div class="btn-group">
+                                    @can('edit users')
                                     <button type="button" class="btn btn-circle btn-circle-info edit-btn mr-2" 
                                             data-id="{{ $user->id }}"
                                             data-name="{{ $user->name }}"
@@ -110,12 +113,15 @@
                                             title="{{ ___('Edit') }}">
                                         <i class="fas fa-pen"></i>
                                     </button>
+                                    @endcan
                                     @if($user->id !== auth()->id())
-                                    <button type="button" class="btn btn-circle btn-circle-danger delete-btn" 
-                                            data-id="{{ $user->id }}"
-                                            title="{{ ___('Delete') }}">
-                                        <i class="fas fa-trash-alt"></i>
-                                    </button>
+                                        @can('delete users')
+                                        <button type="button" class="btn btn-circle btn-circle-danger delete-btn" 
+                                                data-id="{{ $user->id }}"
+                                                title="{{ ___('Delete') }}">
+                                            <i class="fas fa-trash-alt"></i>
+                                        </button>
+                                        @endcan
                                     @endif
                                 </div>
                             </td>
@@ -245,9 +251,8 @@
                 contentType: false,
                 success: function(response) {
                     if (response.status === 200) {
-                        toastr.success(response.message);
                         $('#addUserModal').modal('hide');
-                        setTimeout(() => { location.reload(); }, 1200);
+                        setTimeout(() => { location.reload(); }, 1000);
                     }
                 },
                 error: function(xhr) {
@@ -268,40 +273,15 @@
             });
         });
 
-        // Delete AJAX
-        $(document).on('click', '.delete-btn', function() {
+        // Delete
+        $('.btn-delete').click(function() {
             let id = $(this).data('id');
-            Swal.fire({
-                title: "{{ ___('Are you sure?') }}",
-                text: "{{ ___('This user will be permanently removed from your team.') }}",
-                icon: 'warning',
-                showCancelButton: true,
-                confirmButtonColor: '#ff2d55',
-                cancelButtonColor: '#8e8e93',
-                confirmButtonText: "{{ ___('Yes, Delete') }}",
-                cancelButtonText: "{{ ___('Cancel') }}",
-                reverseButtons: true
-            }).then((result) => {
-                if (result.isConfirmed) {
-                    $.ajax({
-                        url: "{{ url('tenant/users') }}/" + id,
-                        method: 'POST',
-                        data: {
-                            _token: csrfToken,
-                            _method: "DELETE"
-                        },
-                        success: function(response) {
-                            if (response.status === 200) {
-                                toastr.success(response.message);
-                                $('#user-row-' + id).fadeOut(400, function() {
-                                    $(this).remove();
-                                });
-                            }
-                        },
-                        error: function(xhr) {
-                            toastr.error("{{ ___('Failed to delete user') }}");
-                        }
-                    });
+            let url = "{{ url('tenant/users') }}/" + id;
+            let btn = $(this);
+            
+            confirmDelete(url, function(response) {
+                if (response.status === 200) {
+                    setTimeout(() => location.reload(), 1000);
                 }
             });
         });

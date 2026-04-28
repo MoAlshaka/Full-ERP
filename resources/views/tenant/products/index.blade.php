@@ -10,12 +10,14 @@
 @section('content')
 <div class="content animate-fade-in">
     <div class="container-fluid">
+        @can('manage products')
         <!-- Add Button -->
         <div class="d-flex mb-3">
             <button type="button" class="btn btn-success btn-add" style="border-radius: 50rem; padding: 0.75rem 1.5rem;">
                 <i class="fas fa-plus"></i> {{ ___('Add Product') }}
             </button>
         </div>
+        @endcan
         <!-- Filters -->
         <div class="card card-modern mb-4">
             <div class="card-body">
@@ -95,7 +97,8 @@
                                         <input type="checkbox" class="custom-control-input status-toggle" 
                                                id="statusSwitch{{ $product->id }}" 
                                                data-id="{{ $product->id }}"
-                                               {{ $product->status ? 'checked' : '' }}>
+                                               {{ $product->status ? 'checked' : '' }}
+                                               @cannot('manage products') disabled @endcannot>
                                         <label class="custom-control-label" for="statusSwitch{{ $product->id }}" title="{{ $product->status ? ___('Active') : ___('Inactive') }}"></label>
                                     </div>
                                 </td>
@@ -104,12 +107,14 @@
                                         <a href="{{ route('tenant.products.show', $product->id) }}" class="btn btn-circle btn-circle-danger mx-1" title="{{ ___('View Details') }}" style="color: #6c757d!important; border-color: #6c757d!important;">
                                             <i class="fas fa-eye"></i>
                                         </a>
+                                        @can('manage products')
                                         <button data-id="{{ $product->id }}" class="btn btn-circle btn-circle-info mx-1 btn-edit" title="{{ ___('Edit') }}">
                                             <i class="fas fa-edit"></i>
                                         </button>
                                         <button data-id="{{ $product->id }}" class="btn btn-circle btn-circle-danger mx-1 btn-delete" title="{{ ___('Delete') }}">
                                             <i class="fas fa-trash-alt"></i>
                                         </button>
+                                        @endcan
                                     </div>
                                 </td>
                             </tr>
@@ -289,7 +294,6 @@ $(function () {
             data: $(this).serialize(),
             success: function(response) {
                 $('#formModal').modal('hide');
-                toastr.success(response.message);
                 setTimeout(() => location.reload(), 1000);
             },
             error: function(xhr) {
@@ -369,23 +373,13 @@ $(function () {
 
     // Delete
     $('.btn-delete').click(function() {
-        if(!confirm("{{ ___('Are you sure you want to delete?') }}")) return false;
-        
         let id = $(this).data('id');
         let url = urls.destroy.replace(':id', id);
-        $(this).html('<i class="fas fa-spinner fa-spin"></i>').prop('disabled', true);
-
-        $.ajax({
-            url: url,
-            type: 'DELETE',
-            success: function(response) {
-                toastr.success(response.message);
-                setTimeout(() => location.reload(), 1000);
-            },
-            error: function(xhr) {
-                toastr.error("{{ ___('Error occurred during deletion.') }}");
-                $(`[data-id="${id}"]`).html('<i class="fas fa-trash-alt"></i>').prop('disabled', false);
-            }
+        let btn = $(this);
+        
+        confirmDelete(url, function(response) {
+            btn.html('<i class="fas fa-spinner fa-spin"></i>').prop('disabled', true);
+            setTimeout(() => location.reload(), 1000);
         });
     });
 
@@ -399,11 +393,9 @@ $(function () {
             url: url,
             type: 'POST',
             success: function(response) {
-                toastr.success(response.message);
                 checkbox.siblings('label').attr('title', checkbox.prop('checked') ? "{{ ___('Active') }}" : "{{ ___('Inactive') }}");
             },
             error: function() {
-                toastr.error("{{ ___('Failed to update status') }}");
                 checkbox.prop('checked', !checkbox.prop('checked')); // Revert
             }
         });

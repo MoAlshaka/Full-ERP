@@ -146,7 +146,7 @@
                     <div class="row">
                         <div class="col-md-6 form-group form-group-modern">
                             <label>{{ ___('Stage') }}</label>
-                            <select name="stage" class="form-control form-control-modern">
+                            <select name="stage" class="form-control form-control-modern select2">
                                 @foreach($stages as $k => $v)
                                     <option value="{{ $k }}">{{ $v }}</option>
                                 @endforeach
