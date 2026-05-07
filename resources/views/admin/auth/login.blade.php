@@ -129,6 +129,21 @@
             color: #6366f1;
         }
 
+        .password-toggle {
+            position: absolute;
+            top: 50%;
+            transform: translateY(-50%);
+            {{ app()->getLocale() == 'ar' ? 'left: 1.2rem;' : 'right: 1.2rem;' }}
+            color: #94a3b8;
+            cursor: pointer;
+            z-index: 10;
+            transition: color 0.3s ease;
+        }
+
+        .password-toggle:hover {
+            color: #6366f1;
+        }
+
         .btn-submit-premium {
             width: 100%;
             padding: 1rem;
@@ -223,7 +238,7 @@
                     </div>
                 @endif
 
-                <form action="{{ route('admin.login.submit') }}" method="post">
+                <form action="{{ route('admin.login.submit') }}" method="post" id="loginForm">
                     @csrf
                     
                     <div class="form-group mb-3">
@@ -237,8 +252,9 @@
                     <div class="form-group mb-4">
                         <label class="form-label">{{ ___('Password') }}</label>
                         <div class="input-group-modern">
-                            <input type="password" name="password" class="form-control-modern" placeholder="••••••••" required>
+                            <input type="password" name="password" id="password" class="form-control-modern" placeholder="••••••••" required>
                             <i class="fas fa-lock input-icon"></i>
+                            <i class="fas fa-eye password-toggle" id="togglePassword"></i>
                         </div>
                     </div>
 
@@ -249,9 +265,9 @@
                         </div>
                     </div>
 
-                    <button type="submit" class="btn-submit-premium">
-                        {{ ___('Sign Into Dashboard') }} 
-                        <i class="fas fa-arrow-{{ app()->getLocale() == 'ar' ? 'left' : 'right' }}"></i>
+                    <button type="submit" class="btn-submit-premium" id="submitBtn">
+                        <span class="btn-text">{{ ___('Sign Into Dashboard') }}</span>
+                        <i class="fas fa-arrow-{{ app()->getLocale() == 'ar' ? 'left' : 'right' }} btn-icon"></i>
                     </button>
                 </form>
                 
@@ -264,5 +280,31 @@
         <div class="image-side"></div>
     </div>
 
+    <script>
+        document.getElementById('loginForm').addEventListener('submit', function() {
+            const btn = document.getElementById('submitBtn');
+            const text = btn.querySelector('.btn-text');
+            const icon = btn.querySelector('.btn-icon');
+            
+            btn.disabled = true;
+            btn.style.opacity = '0.8';
+            btn.style.cursor = 'not-allowed';
+            
+            text.innerText = "{{ ___('Signing In...') }}";
+            icon.className = 'fas fa-spinner fa-spin';
+        });
+
+        // Toggle Password Visibility
+        const togglePassword = document.querySelector('#togglePassword');
+        const password = document.querySelector('#password');
+
+        togglePassword.addEventListener('click', function (e) {
+            // toggle the type attribute
+            const type = password.getAttribute('type') === 'password' ? 'text' : 'password';
+            password.setAttribute('type', type);
+            // toggle the eye / eye slash icon
+            this.classList.toggle('fa-eye-slash');
+        });
+    </script>
 </body>
 </html>

@@ -378,6 +378,50 @@
     font-weight: 400 !important;
 }
 
+/* Long-Text-Proof Sidebar Design - Premium Floating Look */
+.sidebar-modern .nav-sidebar .nav-item .nav-link {
+    margin-top: 4px !important;
+    margin-bottom: 4px !important;
+    margin-inline: 12px !important; /* Handles LTR/RTL margins automatically */
+    width: auto !important;
+    border-radius: 12px !important;
+    position: relative !important;
+    display: flex !important;
+    align-items: center !important;
+    min-height: 44px;
+}
+
+.sidebar-modern .nav-sidebar .nav-link p {
+    margin-bottom: 0 !important;
+    padding-inline-end: 25px !important; /* Protection space for the arrow */
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important; /* Handle very long names gracefully */
+    max-width: 155px; /* Ensure text doesn't push the box to the edge */
+}
+
+/* Arrow Positioning */
+.sidebar-modern .nav-sidebar .nav-link .right,
+.sidebar-modern .nav-sidebar .nav-link p .right {
+    position: absolute !important;
+    inset-inline-end: 12px !important; /* Dynamic position based on direction */
+    top: 50% !important;
+    transform: translateY(-50%) !important;
+    display: block !important;
+    visibility: visible !important;
+}
+
+/* Specific rotation fixes for RTL mode */
+[dir="rtl"] .sidebar-modern .nav-sidebar .nav-link .right,
+[dir="rtl"] .sidebar-modern .nav-sidebar .nav-link p .right {
+    transform: translateY(-50%) rotate(180deg) !important;
+}
+
+[dir="rtl"] .sidebar-modern .nav-sidebar .menu-open > .nav-link .right,
+[dir="rtl"] .sidebar-modern .nav-sidebar .menu-open > .nav-link p .right {
+    transform: translateY(-50%) rotate(90deg) !important;
+}
+
 /* Sidebar Menu RTL Icons */
 [dir="rtl"] .sidebar .nav-link i:first-child {
     margin-left: 0.8rem !important;

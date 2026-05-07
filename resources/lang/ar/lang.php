@@ -1,11 +1,13 @@
 <?php
 
-return array (
+return array(
   'sign_in' => 'تسجيل الدخول',
   'enter_your_email_address_and_password_to_access_admin_panel' => 'أدخل عنوان بريدك الإلكتروني وكلمة المرور للوصول إلى لوحة الإدارة.',
   'email_address' => 'عنوان البريد الإلكتروني',
   'password' => 'كلمة المرور',
   'remember_me' => 'تذكرني',
+  'security_access' => 'الأمن والوصول',
+  'dashboard' => 'لوحة التحكم',
   'enter_email' => 'أدخل البريد الإلكتروني',
   'enter_password' => 'أدخل كلمة المرور',
   'all_rights_reserved' => 'جميع الحقوق محفوظة',
@@ -1004,7 +1006,6 @@ return array (
   'company_login_portal' => 'بوابة دخول الشركة',
   'admin_portal' => 'بوابة المشرف',
   'system_administrator_portal' => 'بوابة مدير النظام',
-  'dashboard' => 'لوحة التحكم',
   'tenant_dashboard' => 'لوحة تحكم المستأجر',
   'user_management' => 'إدارة المستخدمين',
   'add_new_user' => 'إضافة مستخدم جديد',
@@ -1554,4 +1555,5 @@ return array (
   'Name (Arabic)' => 'الاسم (عربي)',
   'Something went wrong' => 'حدث خطأ ما!',
   'Saving...' => 'جارٍ الحفظ...',
+  'signing_in' => 'Signing In...',
 );

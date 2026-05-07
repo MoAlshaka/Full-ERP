@@ -1555,4 +1555,6 @@ return array (
   'department_created' => 'Department created.',
   'edit_department' => 'Edit Department',
   'department_updated' => 'Department updated.',
+  'signing_in' => 'Signing In...',
+  'security10' => 'Security10',
 );
