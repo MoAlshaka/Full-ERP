@@ -12,7 +12,7 @@
 <div class="content animate-fade-in">
     <div class="container-fluid">
         <div class="d-flex mb-3">
-            <a href="{{ route('tenant.transfers.create') }}" class="btn btn-primary" style="border-radius: 50rem; padding: 0.75rem 1.5rem;">
+            <a href="{{ route('tenant.money-transfers.create') }}" class="btn btn-primary" style="border-radius: 50rem; padding: 0.75rem 1.5rem;">
                 <i class="fas fa-plus"></i> {{ ___('New Transfer') }}
             </a>
         </div>

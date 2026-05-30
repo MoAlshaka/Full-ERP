@@ -8,7 +8,9 @@ use App\Models\StockTransferItem;
 use App\Models\Warehouse;
 use App\Models\Product;
 use App\Services\InventoryService;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
 
@@ -33,16 +35,13 @@ class StockTransferController extends Controller implements HasMiddleware
         $transfers = StockTransfer::with(['fromWarehouse', 'toWarehouse', 'user', 'items.product'])
             ->latest()
             ->paginate(15);
-            
-        $warehouses = Warehouse::all();
-        $products = Product::all();
 
-        return view('tenant.transfers.index', compact('transfers', 'warehouses', 'products'));
+        return view('tenant.stock-transfers.index', compact('transfers'));
     }
 
     public function store(Request $request)
     {
-        if(!$request->ajax()) abort(403);
+        if (!$request->ajax()) abort(403);
 
         $validated = $request->validate([
             'from_warehouse_id' => 'required|exists:warehouses,id|different:to_warehouse_id',
@@ -91,7 +90,6 @@ class StockTransferController extends Controller implements HasMiddleware
 
             DB::commit();
             return response()->json(['message' => ___('Stock transfer completed successfully.')]);
-
         } catch (\Exception $e) {
             DB::rollBack();
             return response()->json(['message' => ___('Error occurred:') . ' ' . $e->getMessage()], 500);

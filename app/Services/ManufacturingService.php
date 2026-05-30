@@ -5,13 +5,18 @@ namespace App\Services;
 use App\Models\BOM;
 use App\Models\Product;
 use App\Models\ProductionOrder;
-use App\Models\InventoryMovement;
-use App\Models\Warehouse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Auth;
 
 class ManufacturingService
 {
+    protected InventoryService $inventoryService;
+
+    public function __construct(InventoryService $inventoryService)
+    {
+        $this->inventoryService = $inventoryService;
+    }
+
     /**
      * Complete a production order:
      * 1. Check raw materials.
@@ -34,15 +39,29 @@ class ManufacturingService
                 // Example: requirement 1 unit, waste 10% -> need 1 / 0.9 = 1.11 units
                 $requiredQty = ($item->quantity * $order->quantity) / (1 - ($item->waste_percentage / 100));
                 
-                // Deduct stock
-                $this->updateStock($item->product_id, $order->warehouse_id, -$requiredQty, 'manufacturing_out', 'Order #' . $order->order_no);
+                // Deduct stock using InventoryService
+                $this->inventoryService->adjustStock(
+                    $item->product_id,
+                    $order->warehouse_id,
+                    -$requiredQty,
+                    'manufacturing_out',
+                    ___('Raw materials for Production Order #') . $order->order_no,
+                    $order->id
+                );
                 
                 // Calculate cost impact
-                $totalMaterialCost += ($item->product->purchase_price * $requiredQty);
+                $totalMaterialCost += ($item->product->cost_price * $requiredQty);
             }
 
-            // Add finished good stock
-            $this->updateStock($order->product_id, $order->warehouse_id, $order->quantity, 'manufacturing_in', 'Order #' . $order->order_no);
+            // Add finished good stock using InventoryService
+            $this->inventoryService->adjustStock(
+                $order->product_id,
+                $order->warehouse_id,
+                $order->quantity,
+                'manufacturing_in',
+                ___('Finished goods from Production Order #') . $order->order_no,
+                $order->id
+            );
 
             // Update order status and cost
             $totalLaborCost = $order->quantity * $order->labor_cost_per_unit;
@@ -51,24 +70,16 @@ class ManufacturingService
                 'total_cost' => $totalMaterialCost + $totalLaborCost
             ]);
 
+            // Notify Tenant about production completion
+            notifyTenant(
+                $order->tenant_id,
+                ___('Production Order Completed'),
+                ___('Production of ') . $order->quantity . ' ' . $order->product->name . ___(' has been finished successfully.'),
+                route('tenant.mrp.production.index'),
+                'success'
+            );
+
             return $order;
         });
-    }
-
-    private function updateStock($productId, $warehouseId, $quantity, $type, $reference)
-    {
-        InventoryMovement::create([
-            'tenant_id' => Auth::user()->tenant_id,
-            'product_id' => $productId,
-            'warehouse_id' => $warehouseId,
-            'quantity' => $quantity,
-            'type' => $type,
-            'reference_no' => $reference,
-            'user_id' => Auth::id(),
-            'movement_date' => now()
-        ]);
-        
-        // Note: Real inventory balance update logic should be here or handled via triggers
-        // For this project, we assume InventoryMovement IS the source of truth for balance calculation.
     }
 }

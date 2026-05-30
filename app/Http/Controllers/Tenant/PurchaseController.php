@@ -22,6 +22,8 @@ class PurchaseController extends Controller implements HasMiddleware
         return [
             new Middleware('permission:view purchases', only: ['index', 'show']),
             new Middleware('permission:create purchase', only: ['create', 'store', 'complete']),
+            new Middleware('permission:edit purchase', only: ['edit', 'update']),
+            new Middleware('permission:delete purchase', only: ['destroy']),
         ];
     }
     protected PurchaseService $purchaseService;
@@ -49,18 +51,24 @@ class PurchaseController extends Controller implements HasMiddleware
         return view('tenant.purchases.index', compact('invoices', 'suppliers'));
     }
 
-    public function create()
+    public function create(Request $request)
     {
         $suppliers = Supplier::where('status', 1)->get();
         $warehouses = Warehouse::where('status', 1)->get();
         $products = Product::where('status', 1)->get();
+        $units = \App\Models\Unit::where('status', 1)->get();
+        $purchaseOrder = null;
 
-        return view('tenant.purchases.create', compact('suppliers', 'warehouses', 'products'));
+        if ($request->has('po_id')) {
+            $purchaseOrder = \App\Models\PurchaseOrder::with('items.product', 'items.unit')->findOrFail($request->po_id);
+        }
+
+        return view('tenant.purchases.create', compact('suppliers', 'warehouses', 'products', 'units', 'purchaseOrder'));
     }
 
     public function store(Request $request)
     {
-        if(!$request->ajax()) abort(403);
+        if (!$request->ajax()) abort(403);
 
         $validated = $request->validate([
             'supplier_id' => 'required|exists:suppliers,id',
@@ -70,12 +78,14 @@ class PurchaseController extends Controller implements HasMiddleware
             'payment_method' => 'required|in:cash,credit',
             'items' => 'required|array|min:1',
             'items.*.product_id' => 'required|exists:products,id',
+            'items.*.unit_id' => 'nullable|exists:units,id',
             'items.*.quantity' => 'required|numeric|min:0.01',
             'items.*.cost_price' => 'required|numeric|min:0',
             'tax_amount' => 'nullable|numeric|min:0',
             'discount_amount' => 'nullable|numeric|min:0',
             'paid_amount' => 'nullable|numeric|min:0',
             'notes' => 'nullable|string',
+            'po_id' => 'nullable|exists:purchase_orders,id',
             'action' => 'required|in:draft,complete'
         ]);
 
@@ -119,6 +129,7 @@ class PurchaseController extends Controller implements HasMiddleware
                     PurchaseInvoiceItem::create([
                         'purchase_invoice_id' => $invoice->id,
                         'product_id' => $item['product_id'],
+                        'unit_id' => $item['unit_id'] ?? null,
                         'quantity' => $item['quantity'],
                         'cost_price' => $item['cost_price'],
                         'subtotal' => $item['quantity'] * $item['cost_price']
@@ -128,6 +139,21 @@ class PurchaseController extends Controller implements HasMiddleware
                 // 4. If action is Complete, trigger the service
                 if ($validated['action'] === 'complete') {
                     $this->purchaseService->completeInvoice($invoice);
+                }
+
+                // 5. Link with PO if exists
+                if (!empty($validated['po_id'])) {
+                    $po = \App\Models\PurchaseOrder::find($validated['po_id']);
+                    if ($po) {
+                        $po->update(['status' => 'completed']);
+                        // Update received quantities in PO items (optional but good for tracking)
+                        foreach ($validated['items'] as $item) {
+                            $poItem = $po->items()->where('product_id', $item['product_id'])->first();
+                            if ($poItem) {
+                                $poItem->increment('received_quantity', $item['quantity']);
+                            }
+                        }
+                    }
                 }
 
                 return response()->json([
@@ -142,7 +168,7 @@ class PurchaseController extends Controller implements HasMiddleware
 
     public function show(PurchaseInvoice $purchase)
     {
-        $purchase->load(['supplier', 'warehouse', 'items.product']);
+        $purchase->load(['supplier', 'warehouse', 'items.product', 'items.unit']);
         return view('tenant.purchases.show', compact('purchase'));
     }
 

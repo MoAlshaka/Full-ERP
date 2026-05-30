@@ -79,10 +79,9 @@
                 @endcanany
                 <!-- Inventory Menu -->
                 @can('view inventory')
-                    <li
-                        class="nav-item {{ request()->routeIs('tenant.categories.*', 'tenant.brands.*', 'tenant.warehouses.*', 'tenant.products.*', 'tenant.inventory.*', 'tenant.transfers.*') ? 'menu-open' : '' }}">
+                    <li class="nav-item {{ request()->routeIs('tenant.units.*', 'tenant.categories.*', 'tenant.brands.*', 'tenant.warehouses.*', 'tenant.products.*', 'tenant.inventory.*', 'tenant.transfers.*', 'tenant.adjustments.*') ? 'menu-open' : '' }}">
                         <a href="#"
-                            class="nav-link {{ request()->routeIs('tenant.categories.*', 'tenant.brands.*', 'tenant.warehouses.*', 'tenant.products.*', 'tenant.inventory.*', 'tenant.transfers.*') ? 'active' : '' }}">
+                            class="nav-link {{ request()->routeIs('tenant.units.*', 'tenant.categories.*', 'tenant.brands.*', 'tenant.warehouses.*', 'tenant.products.*', 'tenant.inventory.*', 'tenant.transfers.*', 'tenant.adjustments.*') ? 'active' : '' }}">
                             <i class="nav-icon fas fa-boxes"></i>
                             <p>
                                 {{ ___('Inventory') }}
@@ -90,6 +89,13 @@
                             </p>
                         </a>
                         <ul class="nav nav-treeview">
+                            <li class="nav-item">
+                                <a href="{{ route('tenant.units.index') }}"
+                                    class="nav-link {{ request()->routeIs('tenant.units.*') ? 'active' : '' }}">
+                                    <i class="fas fa-balance-scale nav-icon"></i>
+                                    <p>{{ ___('Units') }}</p>
+                                </a>
+                            </li>
                             <li class="nav-item">
                                 <a href="{{ route('tenant.categories.index') }}"
                                     class="nav-link {{ request()->routeIs('tenant.categories.*') ? 'active' : '' }}">
@@ -113,9 +119,16 @@
                             </li>
                             <li class="nav-item">
                                 <a href="{{ route('tenant.products.index') }}"
-                                    class="nav-link {{ request()->routeIs('tenant.products.*') ? 'active' : '' }}">
+                                    class="nav-link {{ request()->routeIs('tenant.products.*') && !request()->routeIs('tenant.products.barcode.print') ? 'active' : '' }}">
                                     <i class="fas fa-box nav-icon"></i>
                                     <p>{{ ___('Products') }}</p>
+                                </a>
+                            </li>
+                            <li class="nav-item">
+                                <a href="{{ route('tenant.products.barcode.print') }}"
+                                    class="nav-link {{ request()->routeIs('tenant.products.barcode.print') ? 'active' : '' }}">
+                                    <i class="fas fa-barcode nav-icon"></i>
+                                    <p>{{ ___('Barcode Printing') }}</p>
                                 </a>
                             </li>
                             <li class="nav-item">
@@ -133,6 +146,13 @@
                                 </a>
                             </li>
                             <li class="nav-item">
+                                <a href="{{ route('tenant.adjustments.index') }}"
+                                    class="nav-link {{ request()->routeIs('tenant.adjustments.*') ? 'active' : '' }}">
+                                    <i class="fas fa-sliders-h nav-icon"></i>
+                                    <p>{{ ___('Stock Adjustments') }}</p>
+                                </a>
+                            </li>
+                            <li class="nav-item">
                                 <a href="{{ route('tenant.transfers.index') }}"
                                     class="nav-link {{ request()->routeIs('tenant.transfers.*') ? 'active' : '' }}">
                                     <i class="fas fa-exchange-alt nav-icon"></i>
@@ -144,8 +164,8 @@
                 @endcan
                 <!-- Purchases Menu -->
                 @can('view purchases')
-                    <li class="nav-item {{ request()->routeIs('tenant.suppliers.*') ? 'menu-open' : '' }}">
-                        <a href="#" class="nav-link {{ request()->routeIs('tenant.suppliers.*') ? 'active' : '' }}">
+                    <li class="nav-item {{ request()->routeIs('tenant.suppliers.*', 'tenant.purchases.*', 'tenant.purchase-returns.*') ? 'menu-open' : '' }}">
+                        <a href="#" class="nav-link {{ request()->routeIs('tenant.suppliers.*', 'tenant.purchases.*', 'tenant.purchase-returns.*') ? 'active' : '' }}">
                             <i class="nav-icon fas fa-shopping-cart"></i>
                             <p>
                                 {{ ___('Purchases') }}
@@ -158,6 +178,13 @@
                                     class="nav-link {{ request()->routeIs('tenant.purchases.*') ? 'active' : '' }}">
                                     <i class="fas fa-file-invoice nav-icon"></i>
                                     <p>{{ ___('Purchase Invoices') }}</p>
+                                </a>
+                            </li>
+                            <li class="nav-item">
+                                <a href="{{ route('tenant.purchase-returns.index') }}"
+                                    class="nav-link {{ request()->routeIs('tenant.purchase-returns.*') ? 'active' : '' }}">
+                                    <i class="fas fa-undo nav-icon"></i>
+                                    <p>{{ ___('Purchase Returns') }}</p>
                                 </a>
                             </li>
                             <li class="nav-item">
@@ -230,9 +257,9 @@
 
                 @can('view sales')
                     <li
-                        class="nav-item {{ request()->routeIs('tenant.sales.*', 'tenant.customers.*', 'tenant.sales-returns.*', 'tenant.pos.*') ? 'menu-open' : '' }}">
+                        class="nav-item {{ request()->routeIs('tenant.sales.*', 'tenant.customers.*', 'tenant.delegates.*', 'tenant.sales-returns.*', 'tenant.pos.*', 'tenant.quotations.*') ? 'menu-open' : '' }}">
                         <a href="#"
-                            class="nav-link {{ request()->routeIs('tenant.sales.*', 'tenant.customers.*', 'tenant.sales-returns.*', 'tenant.pos.*') ? 'active' : '' }}">
+                            class="nav-link {{ request()->routeIs('tenant.sales.*', 'tenant.customers.*', 'tenant.delegates.*', 'tenant.sales-returns.*', 'tenant.pos.*', 'tenant.quotations.*') ? 'active' : '' }}">
                             <i class="nav-icon fas fa-cash-register"></i>
                             <p>
                                 {{ ___('Sales') }}
@@ -240,6 +267,13 @@
                             </p>
                         </a>
                         <ul class="nav nav-treeview">
+                            <li class="nav-item">
+                                <a href="{{ route('tenant.quotations.index') }}"
+                                    class="nav-link {{ request()->routeIs('tenant.quotations.*') ? 'active' : '' }}">
+                                    <i class="fas fa-file-invoice-dollar nav-icon"></i>
+                                    <p>{{ ___('Quotations') }}</p>
+                                </a>
+                            </li>
                             <li class="nav-item">
                                 <a href="{{ route('tenant.sales.index') }}"
                                     class="nav-link {{ request()->routeIs('tenant.sales.*') ? 'active' : '' }}">
@@ -252,6 +286,13 @@
                                     class="nav-link {{ request()->routeIs('tenant.customers.*') ? 'active' : '' }}">
                                     <i class="fas fa-users nav-icon"></i>
                                     <p>{{ ___('Customers') }}</p>
+                                </a>
+                            </li>
+                            <li class="nav-item">
+                                <a href="{{ route('tenant.delegates.index') }}"
+                                    class="nav-link {{ request()->routeIs('tenant.delegates.*') ? 'active' : '' }}">
+                                    <i class="fas fa-user-tie nav-icon"></i>
+                                    <p>{{ ___('Sales Delegates') }}</p>
                                 </a>
                             </li>
                             <li class="nav-item">
@@ -273,7 +314,6 @@
                         </ul>
                     </li>
                 @endcan
-                </li>
 
                 @can('view employees')
                     <li class="nav-item {{ request()->routeIs('tenant.hr.*') ? 'menu-open' : '' }}">
@@ -316,13 +356,12 @@
                         </ul>
                     </li>
                 @endcan
-                </li>
 
                 @can('view coa')
                     <li
-                        class="nav-item {{ request()->routeIs('tenant.accounting.*', 'tenant.vouchers.*', 'tenant.transfers.*') ? 'menu-open' : '' }}">
+                        class="nav-item {{ request()->routeIs('tenant.accounting.*', 'tenant.cost-centers.*', 'tenant.vouchers.*', 'tenant.money-transfers.*', 'tenant.expense-categories.*', 'tenant.expenses.*') ? 'menu-open' : '' }}">
                         <a href="#"
-                            class="nav-link {{ request()->routeIs('tenant.accounting.*', 'tenant.vouchers.*', 'tenant.transfers.*') ? 'active' : '' }}">
+                            class="nav-link {{ request()->routeIs('tenant.accounting.*', 'tenant.cost-centers.*', 'tenant.vouchers.*', 'tenant.money-transfers.*', 'tenant.expense-categories.*', 'tenant.expenses.*') ? 'active' : '' }}">
                             <i class="nav-icon fas fa-calculator"></i>
                             <p>
                                 {{ ___('Accounting') }}
@@ -338,10 +377,38 @@
                                 </a>
                             </li>
                             <li class="nav-item">
+                                <a href="{{ route('tenant.expense-categories.index') }}"
+                                    class="nav-link {{ request()->routeIs('tenant.expense-categories.*') ? 'active' : '' }}">
+                                    <i class="fas fa-tags nav-icon"></i>
+                                    <p>{{ ___('Expense Categories') }}</p>
+                                </a>
+                            </li>
+                            <li class="nav-item">
+                                <a href="{{ route('tenant.expenses.index') }}"
+                                    class="nav-link {{ request()->routeIs('tenant.expenses.*') ? 'active' : '' }}">
+                                    <i class="fas fa-money-bill-wave nav-icon text-danger"></i>
+                                    <p>{{ ___('Expenses') }}</p>
+                                </a>
+                            </li>
+                            <li class="nav-item">
                                 <a href="{{ route('tenant.accounting.ledger') }}"
                                     class="nav-link {{ request()->routeIs('tenant.accounting.ledger') ? 'active' : '' }}">
                                     <i class="fas fa-book nav-icon"></i>
                                     <p>{{ ___('General Ledger') }}</p>
+                                </a>
+                            </li>
+                            <li class="nav-item">
+                                <a href="{{ route('tenant.cost-centers.index') }}"
+                                    class="nav-link {{ request()->routeIs('tenant.cost-centers.*') ? 'active' : '' }}">
+                                    <i class="fas fa-bullseye nav-icon"></i>
+                                    <p>{{ ___('Cost Centers') }}</p>
+                                </a>
+                            </li>
+                            <li class="nav-item">
+                                <a href="{{ route('tenant.journal.index') }}"
+                                    class="nav-link {{ request()->routeIs('tenant.journal.*') ? 'active' : '' }}">
+                                    <i class="fas fa-pen-alt nav-icon"></i>
+                                    <p>{{ ___('Journal Entries') }}</p>
                                 </a>
                             </li>
                             <li class="nav-item">
@@ -369,8 +436,8 @@
                             @endcan
                             @can('create transfer')
                                 <li class="nav-item">
-                                    <a href="{{ route('tenant.transfers.index') }}"
-                                        class="nav-link {{ request()->routeIs('tenant.transfers.*') ? 'active' : '' }}">
+                                    <a href="{{ route('tenant.money-transfers.index') }}"
+                                        class="nav-link {{ request()->routeIs('tenant.money-transfers.*') ? 'active' : '' }}">
                                         <i class="fas fa-exchange-alt nav-icon"></i>
                                         <p>{{ ___('Internal Transfers') }}</p>
                                     </a>
@@ -379,7 +446,69 @@
                         </ul>
                     </li>
                 @endcan
-                </li>
+
+                @can('view reports')
+                    <li class="nav-item {{ request()->routeIs('tenant.reports.*') ? 'menu-open' : '' }}">
+                        <a href="#" class="nav-link {{ request()->routeIs('tenant.reports.*') ? 'active' : '' }}">
+                            <i class="nav-icon fas fa-chart-bar"></i>
+                            <p>
+                                {{ ___('Reports') }}
+                                <i class="right fas fa-angle-left"></i>
+                            </p>
+                        </a>
+                        <ul class="nav nav-treeview">
+                            <li class="nav-item">
+                                <a href="{{ route('tenant.reports.delegates-commission') }}"
+                                    class="nav-link {{ request()->routeIs('tenant.reports.delegates-commission') ? 'active' : '' }}">
+                                    <i class="fas fa-user-tie nav-icon"></i>
+                                    <p>{{ ___('Commission Report') }}</p>
+                                </a>
+                            </li>
+                            <li class="nav-item">
+                                <a href="{{ route('tenant.reports.customer-statement') }}"
+                                    class="nav-link {{ request()->routeIs('tenant.reports.customer-statement') ? 'active' : '' }}">
+                                    <i class="fas fa-file-invoice nav-icon"></i>
+                                    <p>{{ ___('Customer Statement') }}</p>
+                                </a>
+                            </li>
+                            <li class="nav-item">
+                                <a href="{{ route('tenant.reports.supplier-statement') }}"
+                                    class="nav-link {{ request()->routeIs('tenant.reports.supplier-statement') ? 'active' : '' }}">
+                                    <i class="fas fa-file-alt nav-icon"></i>
+                                    <p>{{ ___('Supplier Statement') }}</p>
+                                </a>
+                            </li>
+                            <li class="nav-item">
+                                <a href="{{ route('tenant.reports.aging-receivable') }}"
+                                    class="nav-link {{ request()->routeIs('tenant.reports.aging-receivable') ? 'active' : '' }}">
+                                    <i class="fas fa-hourglass-half nav-icon"></i>
+                                    <p>{{ ___('A/R Aging') }}</p>
+                                </a>
+                            </li>
+                            <li class="nav-item">
+                                <a href="{{ route('tenant.reports.aging-payable') }}"
+                                    class="nav-link {{ request()->routeIs('tenant.reports.aging-payable') ? 'active' : '' }}">
+                                    <i class="fas fa-hourglass-end nav-icon"></i>
+                                    <p>{{ ___('A/P Aging') }}</p>
+                                </a>
+                            </li>
+                            <li class="nav-item">
+                                <a href="{{ route('tenant.reports.inventory-movement') }}"
+                                    class="nav-link {{ request()->routeIs('tenant.reports.inventory-movement') ? 'active' : '' }}">
+                                    <i class="fas fa-boxes nav-icon"></i>
+                                    <p>{{ ___('Inventory Movement') }}</p>
+                                </a>
+                            </li>
+                            <li class="nav-item">
+                                <a href="{{ route('tenant.reports.sales-analysis') }}"
+                                    class="nav-link {{ request()->routeIs('tenant.reports.sales-analysis') ? 'active' : '' }}">
+                                    <i class="fas fa-chart-pie nav-icon"></i>
+                                    <p>{{ ___('Sales Analysis') }}</p>
+                                </a>
+                            </li>
+                        </ul>
+                    </li>
+                @endcan
 
                 <!-- System Settings -->
                 @can('manage settings')

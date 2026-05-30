@@ -8,6 +8,8 @@ use App\Models\BOMItem;
 use App\Models\Product;
 use App\Models\ProductionOrder;
 use App\Models\Warehouse;
+use Illuminate\Http\Request;
+use App\Services\ManufacturingService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -94,7 +96,7 @@ class MRPController extends Controller implements HasMiddleware
         $productIdsWithBOM = BOM::where('tenant_id', Auth::user()->tenant_id)->pluck('product_id');
         $products = Product::whereIn('id', $productIdsWithBOM)->get();
         $warehouses = Warehouse::where('tenant_id', Auth::user()->tenant_id)->get();
-        
+
         return view('tenant.mrp.production.create', compact('products', 'warehouses'));
     }
 

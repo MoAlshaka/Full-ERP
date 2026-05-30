@@ -6,7 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Models\MoneyTransfer;
 use App\Models\Account;
 use App\Services\AccountingService;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
 
@@ -15,7 +17,10 @@ class MoneyTransferController extends Controller implements HasMiddleware
     public static function middleware(): array
     {
         return [
-            new Middleware('permission:create transfer'),
+            new Middleware('permission:view reports', only: ['index', 'show']),
+            new Middleware('permission:create transfer', only: ['create', 'store']),
+            new Middleware('permission:edit transfer', only: ['edit', 'update']),
+            new Middleware('permission:delete transfer', only: ['destroy']),
         ];
     }
     protected AccountingService $accountingService;
@@ -77,7 +82,7 @@ class MoneyTransferController extends Controller implements HasMiddleware
                 $transfer->transfer_no
             );
 
-            return redirect()->route('tenant.transfers.index')->with('success', ___('Money transferred successfully.'));
+            return redirect()->route('tenant.money-transfers.index')->with('success', ___('Money transferred successfully.'));
         });
     }
 }

@@ -10,14 +10,55 @@
 @section('content')
 <div class="content animate-fade-in">
     <div class="container-fluid">
-        @can('manage customers')
-        <!-- Add Button -->
-        <div class="d-flex mb-3">
-            <button type="button" class="btn btn-success btn-add" style="border-radius: 50rem; padding: 0.75rem 1.5rem;">
-                <i class="fas fa-plus"></i> {{ ___('Add Customer') }}
-            </button>
+        @if(session('success'))
+            <div class="alert alert-success alert-dismissible fade show" role="alert" style="border-radius: var(--radius-md);">
+                <i class="fas fa-check-circle mr-2"></i> {{ session('success') }}
+                <button type="button" class="close" data-dismiss="alert" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+        @endif
+        @if(session('error'))
+            <div class="alert alert-danger alert-dismissible fade show" role="alert" style="border-radius: var(--radius-md);">
+                <i class="fas fa-exclamation-circle mr-2"></i> {{ session('error') }}
+                <button type="button" class="close" data-dismiss="alert" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+        @endif
+        @if(session('import_errors'))
+            <div class="alert alert-warning alert-dismissible fade show" role="alert" style="border-radius: var(--radius-md); max-height: 250px; overflow-y: auto;">
+                <h5 class="font-weight-bold"><i class="fas fa-exclamation-triangle mr-2"></i> {{ ___('Some rows failed during import:') }}</h5>
+                <ul class="mb-0">
+                    @foreach(session('import_errors') as $import_error)
+                        <li>{{ $import_error }}</li>
+                    @endforeach
+                </ul>
+                <button type="button" class="close" data-dismiss="alert" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+        @endif
+
+        <div class="d-flex mb-3 justify-content-between align-items-center flex-wrap">
+            <div class="d-flex">
+                @can('manage customers')
+                <button type="button" class="btn btn-success btn-add mr-2" style="border-radius: 50rem; padding: 0.75rem 1.5rem;">
+                    <i class="fas fa-plus"></i> {{ ___('Add Customer') }}
+                </button>
+                <button type="button" class="btn btn-info btn-import" style="border-radius: 50rem; padding: 0.75rem 1.5rem;" data-toggle="modal" data-target="#importModal">
+                    <i class="fas fa-file-import"></i> {{ ___('Import Customers') }}
+                </button>
+                @endcan
+            </div>
+            <div>
+                @can('view sales')
+                <a href="{{ route('tenant.customers.export') }}" class="btn btn-primary" style="border-radius: 50rem; padding: 0.75rem 1.5rem;">
+                    <i class="fas fa-file-export"></i> {{ ___('Export Customers') }}
+                </a>
+                @endcan
+            </div>
         </div>
-        @endcan
 
         <!-- Filters -->
         <div class="card card-modern mb-4">
@@ -174,6 +215,48 @@
         </div>
     </div>
 </div>
+
+<!-- Import Modal -->
+@can('manage customers')
+<div class="modal fade" id="importModal" tabindex="-1" role="dialog" aria-hidden="true" style="backdrop-filter: blur(5px);">
+    <div class="modal-dialog modal-dialog-centered" role="document">
+        <div class="modal-content" style="border-radius: var(--radius-lg); border: 1px solid var(--glass-border); box-shadow: var(--card-shadow);">
+            <div class="modal-header border-bottom-0">
+                <h5 class="modal-title font-weight-bold"><i class="fas fa-file-import mr-2 text-info"></i> {{ ___('Import Customers') }}</h5>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            
+            <form action="{{ route('tenant.customers.import') }}" method="POST" enctype="multipart/form-data">
+                @csrf
+                <div class="modal-body">
+                    <p class="text-muted mb-4">{{ ___('Download the template file first to fill in your customer data in the correct format.') }}</p>
+                    
+                    <div class="d-flex mb-4">
+                        <a href="{{ route('tenant.customers.import.template') }}" class="btn btn-outline-primary btn-sm btn-block" style="border-radius: var(--radius-md); padding: 0.5rem 1rem;">
+                            <i class="fas fa-download mr-1"></i> {{ ___('Download CSV Template') }}
+                        </a>
+                    </div>
+                    
+                    <div class="form-group form-group-modern">
+                        <label for="csv_file">{{ ___('Choose CSV File') }} <span class="text-danger">*</span></label>
+                        <div class="custom-file custom-file-modern">
+                            <input type="file" name="csv_file" class="custom-file-input" id="csv_file" accept=".csv,.txt" required>
+                            <label class="custom-file-label" for="csv_file">{{ ___('Choose file...') }}</label>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="modal-footer border-top-0 justify-content-start">
+                    <button type="submit" class="btn btn-modern-primary">{{ ___('Upload and Import') }}</button>
+                    <button type="button" class="btn btn-light" data-dismiss="modal" style="border-radius: 50rem;">{{ ___('Cancel') }}</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+@endcan
 @endsection
 
 @push('scripts')
@@ -292,6 +375,12 @@ $(function () {
                 checkbox.prop('checked', !checkbox.prop('checked'));
             }
         });
+    });
+
+    // Custom file input label toggle
+    $('.custom-file-input').on('change', function() {
+        let fileName = $(this).val().split('\\').pop();
+        $(this).next('.custom-file-label').addClass("selected").html(fileName);
     });
 });
 </script>

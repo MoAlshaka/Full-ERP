@@ -1,0 +1,197 @@
+@extends('tenant.layouts.master')
+
+@section('title', ___('Sales Invoice') . ' ' . $sale->invoice_no)
+@section('page_title', ___('Invoice Details'))
+
+@section('breadcrumb')
+    <li class="breadcrumb-item"><a href="{{ route('tenant.sales.index') }}">{{ ___('Sales') }}</a></li>
+    <li class="breadcrumb-item active">{{ $sale->invoice_no }}</li>
+@endsection
+
+@section('content')
+<div class="content animate-fade-in">
+    <div class="container-fluid">
+        <div class="row mb-3 no-print">
+            <div class="col-12 d-flex justify-content-between">
+                <div>
+                    @if($sale->status === 'draft')
+                        <span class="badge badge-secondary py-2 px-3">{{ ___('Draft') }}</span>
+                    @elseif($sale->status === 'completed')
+                        <span class="badge badge-success py-2 px-3">{{ ___('Completed') }}</span>
+                    @endif
+
+                    @if($sale->payment_status === 'paid')
+                        <span class="badge badge-success py-2 px-3 ml-2">{{ ___('Paid') }}</span>
+                    @elseif($sale->payment_status === 'partial')
+                        <span class="badge badge-warning py-2 px-3 ml-2">{{ ___('Partial') }}</span>
+                    @else
+                        <span class="badge badge-danger py-2 px-3 ml-2">{{ ___('Unpaid') }}</span>
+                    @endif
+                </div>
+                <div class="d-flex gap-2">
+                    @if($sale->status === 'draft')
+                    <form action="{{ route('tenant.sales.complete', $sale) }}" method="POST" class="d-inline mr-2">
+                        @csrf
+                        <button type="submit" class="btn btn-success" style="border-radius: 50rem;">
+                            <i class="fas fa-check-circle"></i> {{ ___('Complete Invoice') }}
+                        </button>
+                    </form>
+                    @endif
+                    <button onclick="window.print()" class="btn btn-light" style="border-radius: 50rem; border: 1px solid var(--glass-border);">
+                        <i class="fas fa-print"></i> {{ ___('Print') }}
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div class="card card-modern p-4" id="printable">
+            <div class="row mb-4">
+                <div class="col-sm-6">
+                    <h3 class="font-weight-bold text-primary mb-0">{{ ___('SALES INVOICE') }}</h3>
+                    <div class="text-muted mt-1">{{ $sale->invoice_no }}</div>
+                </div>
+                <div class="col-sm-6 text-right">
+                    <h5 class="font-weight-bold">{{ tenant('name') }}</h5>
+                    <div class="text-muted small">
+                        @if(tenant('address'))
+                            <div>{{ tenant('address') }}</div>
+                        @endif
+                        @if(tenant('phone'))
+                            <div>{{ tenant('phone') }}</div>
+                        @endif
+                        @if(tenant('email'))
+                            <div>{{ tenant('email') }}</div>
+                        @endif
+                    </div>
+                </div>
+            </div>
+
+            <hr class="my-4">
+
+            <div class="row mb-5">
+                <div class="col-sm-6">
+                    <h6 class="text-muted mb-2">{{ ___('Bill To:') }}</h6>
+                    <h5 class="font-weight-bold">{{ $sale->customer->name ?? ___('Walk-in Customer') }}</h5>
+                    @if($sale->customer)
+                    <div class="text-muted small">
+                        <div>{{ $sale->customer->address }}</div>
+                        <div>{{ $sale->customer->phone }}</div>
+                        <div>{{ $sale->customer->email }}</div>
+                    </div>
+                    @endif
+                </div>
+                <div class="col-sm-6 text-right">
+                    <table class="table table-sm table-borderless d-inline-block text-left w-auto m-0">
+                        <tr>
+                            <td class="text-muted pr-4">{{ ___('Date:') }}</td>
+                            <td class="font-weight-bold">{{ $sale->date->format('Y-m-d') }}</td>
+                        </tr>
+                        <tr>
+                            <td class="text-muted pr-4">{{ ___('Warehouse:') }}</td>
+                            <td class="font-weight-bold">{{ $sale->warehouse->name }}</td>
+                        </tr>
+                        <tr>
+                            <td class="text-muted pr-4">{{ ___('Payment Method:') }}</td>
+                            <td class="font-weight-bold">{{ strtoupper(___($sale->payment_method)) }}</td>
+                        </tr>
+                    </table>
+                </div>
+            </div>
+
+            <div class="table-responsive mb-4">
+                <table class="table table-striped table-bordered">
+                    <thead class="bg-light">
+                        <tr>
+                            <th>#</th>
+                            <th>{{ ___('Product') }}</th>
+                            <th class="text-center">{{ ___('Quantity') }}</th>
+                            <th class="text-center">{{ ___('Unit') }}</th>
+                            <th class="text-right">{{ ___('Unit Price') }}</th>
+                            <th class="text-right">{{ ___('Subtotal') }}</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach($sale->items as $index => $item)
+                        <tr>
+                            <td>{{ $index + 1 }}</td>
+                            <td class="font-weight-bold">{{ $item->product->name }}</td>
+                            <td class="text-center">{{ number_format($item->quantity, 2) }}</td>
+                            <td class="text-center">
+                                <span class="badge badge-info">{{ $item->unit->short_name ?? $item->product->unit->short_name ?? '-' }}</span>
+                            </td>
+                            <td class="text-right">{{ number_format($item->unit_price, 2) }}</td>
+                            <td class="text-right">{{ number_format($item->subtotal, 2) }}</td>
+                        </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="row">
+                <div class="col-sm-6">
+                    @if($sale->notes)
+                    <div class="mt-4">
+                        <h6 class="text-muted">{{ ___('Notes') }}</h6>
+                        <p class="small text-dark bg-light p-3 rounded" style="border: 1px solid #eee;">
+                            {!! nl2br(e($sale->notes)) !!}
+                        </p>
+                    </div>
+                    @endif
+                </div>
+                <div class="col-sm-6">
+                    <table class="table table-borderless table-sm">
+                        <tr>
+                            <td class="text-right text-muted">{{ ___('Subtotal') }}:</td>
+                            <td class="text-right w-25">{{ number_format($sale->total_amount - $sale->tax_amount + $sale->discount_amount, 2) }}</td>
+                        </tr>
+                        @if($sale->discount_amount > 0)
+                        <tr>
+                            <td class="text-right text-muted">{{ ___('Discount') }}:</td>
+                            <td class="text-right text-danger">- {{ number_format($sale->discount_amount, 2) }}</td>
+                        </tr>
+                        @endif
+                        @if($sale->tax_amount > 0)
+                        <tr>
+                            <td class="text-right text-muted">{{ ___('Tax') }}:</td>
+                            <td class="text-right">{{ number_format($sale->tax_amount, 2) }}</td>
+                        </tr>
+                        @endif
+                        <tr class="border-top">
+                            <td class="text-right font-weight-bold h5 pt-3">{{ ___('Total Amount') }}:</td>
+                            <td class="text-right font-weight-bold h5 text-primary pt-3">{{ number_format($sale->total_amount, 2) }}</td>
+                        </tr>
+                        <tr>
+                            <td class="text-right text-muted">{{ ___('Paid Amount') }}:</td>
+                            <td class="text-right">{{ number_format($sale->paid_amount, 2) }}</td>
+                        </tr>
+                        <tr>
+                            <td class="text-right text-muted font-weight-bold">{{ ___('Due Amount') }}:</td>
+                            <td class="text-right text-danger font-weight-bold">{{ number_format($sale->due_amount, 2) }}</td>
+                        </tr>
+                    </table>
+                </div>
+            </div>
+            
+            <div class="row mt-5 print-only">
+                <div class="col-12 text-center text-muted small">
+                    {{ ___('Thank you for your business!') }}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+@endsection
+
+@push('styles')
+<style>
+.print-only { display: none; }
+@media print {
+    .no-print { display: none !important; }
+    .print-only { display: block !important; }
+    .sidebar-wrapper, .navbar, .breadcrumb, .content-header { display: none !important; }
+    .content { margin: 0 !important; padding: 0 !important; }
+    .card { border: none !important; box-shadow: none !important; border-radius: 0 !important; }
+    body { background-color: white !important; }
+}
+</style>
+@endpush

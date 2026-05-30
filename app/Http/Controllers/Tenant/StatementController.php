@@ -1,0 +1,184 @@
+<?php
+
+namespace App\Http\Controllers\Tenant;
+
+use App\Http\Controllers\Controller;
+use App\Models\Customer;
+use App\Models\SalesInvoice;
+use App\Models\Voucher;
+use App\Models\Supplier;
+use App\Models\PurchaseInvoice;
+use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
+
+class StatementController extends Controller implements HasMiddleware
+{
+    public static function middleware(): array
+    {
+        return [
+            new Middleware('permission:view reports', only: ['customerStatement', 'supplierStatement', 'ledgerStatement']),
+        ];
+    }
+
+    // ============================================
+    // CUSTOMER STATEMENT
+    // ============================================
+    public function customerStatement(Request $request)
+    {
+        $customers  = Customer::orderBy('name')->get();
+        $customerId = $request->get('customer_id');
+        $fromDate   = $request->get('from', date('Y-m-01'));
+        $toDate     = $request->get('to', date('Y-m-d'));
+
+        $customer    = null;
+        $transactions = collect();
+        $openingBalance = 0;
+
+        if ($customerId) {
+            $customer = Customer::findOrFail($customerId);
+
+            // Opening Balance = sum of all transactions BEFORE fromDate
+            $prevInvoices = SalesInvoice::where('customer_id', $customerId)
+                ->where('status', 'completed')
+                ->where('date', '<', $fromDate)
+                ->get();
+            $prevPayments = Voucher::where('customer_id', $customerId)
+                ->where('date', '<', $fromDate)
+                ->get();
+
+            $openingBalance = $prevInvoices->sum('total_amount')
+                - $prevPayments->where('type', 'receipt')->sum('amount')
+                + $prevPayments->where('type', 'payment')->sum('amount');
+
+            // Transactions within range
+            $invoices = SalesInvoice::where('customer_id', $customerId)
+                ->where('status', 'completed')
+                ->whereBetween('date', [$fromDate, $toDate])
+                ->orderBy('date')
+                ->get()
+                ->map(fn($inv) => [
+                    'date'        => $inv->date,
+                    'type'        => 'invoice',
+                    'reference'   => $inv->invoice_no,
+                    'description' => ___('Sales Invoice'),
+                    'debit'       => $inv->total_amount,   // amount owed by customer
+                    'credit'      => 0,
+                    'id'          => $inv->id,
+                ]);
+
+            $payments = Voucher::where('customer_id', $customerId)
+                ->whereBetween('date', [$fromDate, $toDate])
+                ->orderBy('date')
+                ->get()
+                ->map(fn($v) => [
+                    'date'        => $v->date,
+                    'type'        => $v->type,
+                    'reference'   => $v->voucher_no,
+                    'description' => $v->type === 'receipt' ? ___('Receipt Voucher') : ___('Payment Voucher'),
+                    'debit'       => $v->type === 'payment' ? $v->amount : 0,
+                    'credit'      => $v->type === 'receipt' ? $v->amount : 0,
+                    'id'          => null,
+                ]);
+
+            $transactions = $invoices->merge($payments)->sortBy('date')->values();
+
+            // Add running balance
+            $runningBalance = $openingBalance;
+            $transactions = $transactions->map(function ($t) use (&$runningBalance) {
+                $runningBalance += ($t['debit'] - $t['credit']);
+                $t['balance'] = $runningBalance;
+                return $t;
+            });
+        }
+
+        return view('tenant.reports.customer_statement', compact(
+            'customers',
+            'customer',
+            'transactions',
+            'openingBalance',
+            'fromDate',
+            'toDate',
+            'customerId'
+        ));
+    }
+
+    // ============================================
+    // SUPPLIER STATEMENT
+    // ============================================
+    public function supplierStatement(Request $request)
+    {
+        $suppliers   = Supplier::orderBy('name')->get();
+        $supplierId  = $request->get('supplier_id');
+        $fromDate    = $request->get('from', date('Y-m-01'));
+        $toDate      = $request->get('to', date('Y-m-d'));
+
+        $supplier    = null;
+        $transactions = collect();
+        $openingBalance = 0;
+
+        if ($supplierId) {
+            $supplier = Supplier::findOrFail($supplierId);
+
+            // Opening Balance = all purchase invoices - payments before fromDate
+            $prevInvoices = PurchaseInvoice::where('supplier_id', $supplierId)
+                ->where('date', '<', $fromDate)
+                ->get();
+            $prevPayments = Voucher::where('supplier_id', $supplierId)
+                ->where('date', '<', $fromDate)
+                ->get();
+
+            $openingBalance = $prevInvoices->sum('total_amount')
+                - $prevPayments->where('type', 'payment')->sum('amount')
+                + $prevPayments->where('type', 'receipt')->sum('amount');
+
+            // Transactions within range
+            $invoices = PurchaseInvoice::where('supplier_id', $supplierId)
+                ->whereBetween('date', [$fromDate, $toDate])
+                ->orderBy('date')
+                ->get()
+                ->map(fn($inv) => [
+                    'date'        => $inv->date,
+                    'type'        => 'invoice',
+                    'reference'   => $inv->invoice_no,
+                    'description' => ___('Purchase Invoice'),
+                    'debit'       => $inv->total_amount,  // what we owe supplier
+                    'credit'      => 0,
+                    'id'          => null,
+                ]);
+
+            $payments = Voucher::where('supplier_id', $supplierId)
+                ->whereBetween('date', [$fromDate, $toDate])
+                ->orderBy('date')
+                ->get()
+                ->map(fn($v) => [
+                    'date'        => $v->date,
+                    'type'        => $v->type,
+                    'reference'   => $v->voucher_no,
+                    'description' => $v->type === 'payment' ? ___('Payment Voucher') : ___('Receipt Voucher'),
+                    'debit'       => $v->type === 'receipt' ? $v->amount : 0,
+                    'credit'      => $v->type === 'payment' ? $v->amount : 0,
+                    'id'          => null,
+                ]);
+
+            $transactions = $invoices->merge($payments)->sortBy('date')->values();
+
+            $runningBalance = $openingBalance;
+            $transactions = $transactions->map(function ($t) use (&$runningBalance) {
+                $runningBalance += ($t['debit'] - $t['credit']);
+                $t['balance'] = $runningBalance;
+                return $t;
+            });
+        }
+
+        return view('tenant.reports.supplier_statement', compact(
+            'suppliers',
+            'supplier',
+            'transactions',
+            'openingBalance',
+            'fromDate',
+            'toDate',
+            'supplierId'
+        ));
+    }
+}

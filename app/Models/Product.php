@@ -24,4 +24,23 @@ class Product extends Model
     {
         return $this->belongsTo(Brand::class);
     }
+
+    public function unit()
+    {
+        return $this->belongsTo(Unit::class);
+    }
+    public function inventories()
+    {
+        return $this->hasMany(Inventory::class);
+    }
+
+    public function getTotalStockAttribute()
+    {
+        return $this->inventories()->sum('quantity');
+    }
+
+    public function isLowStock()
+    {
+        return $this->total_stock <= $this->reorder_level;
+    }
 }

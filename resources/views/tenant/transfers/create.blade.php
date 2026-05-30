@@ -4,7 +4,7 @@
 
 @section('page_title', ___('Internal Money Transfer'))
 @section('breadcrumb')
-    <li class="breadcrumb-item"><a href="{{ route('tenant.transfers.index') }}">{{ ___('Transfers') }}</a></li>
+    <li class="breadcrumb-item"><a href="{{ route('tenant.money-transfers.index') }}">{{ ___('Transfers') }}</a></li>
     <li class="breadcrumb-item active">{{ ___('New') }}</li>
 @endsection
 
@@ -14,7 +14,7 @@
         <div class="row justify-content-center">
             <div class="col-md-8">
                 <div class="card card-modern">
-                    <form action="{{ route('tenant.transfers.store') }}" method="POST">
+                    <form action="{{ route('tenant.money-transfers.store') }}" method="POST">
                         @csrf
                         <div class="card-body">
                             <div class="row">
@@ -58,7 +58,7 @@
                             <button type="submit" class="btn btn-primary px-5 py-2 font-weight-bold">
                                 <i class="fas fa-check-circle mr-1"></i> {{ ___('Complete Transfer') }}
                             </button>
-                            <a href="{{ route('tenant.transfers.index') }}" class="btn btn-light px-5 py-2">{{ ___('Cancel') }}</a>
+                            <a href="{{ route('tenant.money-transfers.index') }}" class="btn btn-light px-5 py-2">{{ ___('Cancel') }}</a>
                         </div>
                     </form>
                 </div>

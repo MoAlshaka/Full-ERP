@@ -22,6 +22,7 @@ class SalesController extends Controller implements HasMiddleware
         return [
             new Middleware('permission:view sales', only: ['index', 'show']),
             new Middleware('permission:create sale', only: ['create', 'store', 'complete']),
+            new Middleware('permission:edit sale', only: ['edit', 'update']),
             new Middleware('permission:delete sale', only: ['destroy']),
         ];
     }
@@ -55,22 +56,26 @@ class SalesController extends Controller implements HasMiddleware
         $customers = Customer::where('status', 1)->get();
         $warehouses = Warehouse::where('status', 1)->get();
         $products = Product::where('status', 1)->get();
+        $delegates = \App\Models\Delegate::where('status', 1)->get();
+        $units = \App\Models\Unit::where('status', 1)->get();
 
-        return view('tenant.sales.create', compact('customers', 'warehouses', 'products'));
+        return view('tenant.sales.create', compact('customers', 'warehouses', 'products', 'delegates', 'units'));
     }
 
     public function store(Request $request)
     {
-        if(!$request->ajax()) abort(403);
+        if (!$request->ajax()) abort(403);
 
         $validated = $request->validate([
             'customer_id' => 'required|exists:customers,id',
             'warehouse_id' => 'required|exists:warehouses,id',
+            'delegate_id' => 'nullable|exists:delegates,id',
             'date' => 'required|date',
             'invoice_no' => 'nullable|string|max:255',
             'payment_method' => 'required|in:cash,credit',
             'items' => 'required|array|min:1',
             'items.*.product_id' => 'required|exists:products,id',
+            'items.*.unit_id' => 'nullable|exists:units,id',
             'items.*.quantity' => 'required|numeric|min:0.01',
             'items.*.unit_price' => 'required|numeric|min:0',
             'tax_amount' => 'nullable|numeric|min:0',
@@ -92,6 +97,7 @@ class SalesController extends Controller implements HasMiddleware
                 $invoice = SalesInvoice::create([
                     'tenant_id' => $tenantId,
                     'customer_id' => $validated['customer_id'],
+                    'delegate_id' => $validated['delegate_id'] ?? null,
                     'warehouse_id' => $validated['warehouse_id'],
                     'date' => $validated['date'],
                     'invoice_no' => $validated['invoice_no'] ?? ('SAL-' . time()),
@@ -109,12 +115,25 @@ class SalesController extends Controller implements HasMiddleware
                 // Create Items and track COGS
                 foreach ($validated['items'] as $item) {
                     $product = Product::find($item['product_id']);
+                    $costPrice = $product->cost_price;
+                    if ($item['unit_id']) {
+                        $unit = \App\Models\Unit::find($item['unit_id']);
+                        if ($unit && $unit->base_unit_id) {
+                            if ($unit->operator == '*') {
+                                $costPrice = $product->cost_price * $unit->operator_value;
+                            } elseif ($unit->operator == '/') {
+                                $costPrice = $product->cost_price / $unit->operator_value;
+                            }
+                        }
+                    }
+
                     SalesInvoiceItem::create([
                         'sales_invoice_id' => $invoice->id,
                         'product_id' => $item['product_id'],
+                        'unit_id' => $item['unit_id'] ?? $product->unit_id,
                         'quantity' => $item['quantity'],
                         'unit_price' => $item['unit_price'],
-                        'cost_price' => $product->cost_price, // Store current cost for profit calculation
+                        'cost_price' => $costPrice,
                         'subtotal' => $item['quantity'] * $item['unit_price']
                     ]);
                 }

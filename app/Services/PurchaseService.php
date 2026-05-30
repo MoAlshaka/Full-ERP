@@ -37,12 +37,26 @@ class PurchaseService
                     $item->quantity,
                     'purchase',
                     ___('Purchase Invoice #') . $invoice->reference_no,
-                    $invoice->id
+                    $invoice->id,
+                    $item->unit_id
                 );
 
-                // Update product cost price to the latest purchase price
+                // Calculate cost per base unit
+                $costPerBaseUnit = $item->cost_price;
+                if ($item->unit_id) {
+                    $unit = \App\Models\Unit::find($item->unit_id);
+                    if ($unit && $unit->base_unit_id) {
+                        if ($unit->operator == '*') {
+                            $costPerBaseUnit = $item->cost_price / $unit->operator_value;
+                        } elseif ($unit->operator == '/') {
+                            $costPerBaseUnit = $item->cost_price * $unit->operator_value;
+                        }
+                    }
+                }
+
+                // Update product cost price to the latest purchase price (converted to base unit)
                 Product::where('id', $item->product_id)->update([
-                    'cost_price' => $item->cost_price
+                    'cost_price' => $costPerBaseUnit
                 ]);
             }
 
@@ -57,6 +71,15 @@ class PurchaseService
 
             // 4. Mark as Completed
             $invoice->update(['status' => 'completed']);
+
+            // 5. Notify Tenant about the new purchase
+            notifyTenant(
+                $invoice->tenant_id,
+                ___('New Purchase Invoice'),
+                ___('Purchase from ') . $invoice->supplier->name . ___(' for amount ') . $invoice->total_amount . ___(' has been recorded.'),
+                route('tenant.purchases.show', $invoice->id),
+                'info'
+            );
         });
     }
 
@@ -123,5 +146,75 @@ class PurchaseService
             'due_amount' => $dueAmount,
             'subtotal' => $subtotal
         ];
+    }
+
+    /**
+     * Process a purchase return and trigger inventory/financial impacts.
+     */
+    public function processReturn(\App\Models\PurchaseReturn $return)
+    {
+        if ($return->status === 'completed') {
+            return;
+        }
+
+        DB::transaction(function () use ($return) {
+            // 1. Update Inventory (Decrease)
+            foreach ($return->items as $item) {
+                $this->inventoryService->adjustStock(
+                    $item->product_id,
+                    $return->warehouse_id,
+                    -$item->quantity, // Negative for return
+                    'purchase_return',
+                    ___('Purchase Return #') . $return->return_no,
+                    $return->id
+                );
+            }
+
+            // 2. Financial Impact: Decrease Supplier Balance
+            $supplier = Supplier::find($return->supplier_id);
+            if ($supplier) {
+                $supplier->decrement('current_balance', $return->total_amount);
+            }
+
+            // 3. Accounting Integration
+            $this->recordReturnAccountingEntry($return);
+
+            // 4. Mark as Completed
+            $return->update(['status' => 'completed']);
+        });
+    }
+
+    /**
+     * Record the accounting impact of a purchase return.
+     */
+    protected function recordReturnAccountingEntry(\App\Models\PurchaseReturn $return)
+    {
+        $items = [];
+        
+        // Debit: Accounts Payable (2101) - We owe them less
+        $payableAcc = $this->accountingService->getAccountByCode('2101');
+        $items[] = [
+            'account_id' => $payableAcc->id,
+            'debit' => $return->total_amount,
+            'credit' => 0,
+            'description' => ___('Purchase Return #') . $return->return_no
+        ];
+
+        // Credit: Inventory Account (1104) - Stock goes out
+        $inventoryAcc = $this->accountingService->getAccountByCode('1104');
+        $items[] = [
+            'account_id' => $inventoryAcc->id,
+            'debit' => 0,
+            'credit' => $return->total_amount,
+            'description' => ___('Stock decrease from Return #') . $return->return_no
+        ];
+
+        $this->accountingService->createEntry(
+            $return->date,
+            ___('Purchase Return #') . $return->return_no,
+            $items,
+            $return->return_no,
+            'auto'
+        );
     }
 }

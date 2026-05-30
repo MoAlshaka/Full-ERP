@@ -18,8 +18,8 @@ class ProductController extends Controller implements HasMiddleware
     public static function middleware(): array
     {
         return [
-            new Middleware('permission:view inventory', only: ['index', 'show']),
-            new Middleware('permission:manage products', only: ['store', 'edit', 'update', 'destroy', 'toggleStatus']),
+            new Middleware('permission:view inventory', only: ['index', 'show', 'export']),
+            new Middleware('permission:manage products', only: ['store', 'edit', 'update', 'destroy', 'toggleStatus', 'import', 'importTemplate']),
         ];
     }
     protected ProductService $productService;
@@ -55,8 +55,9 @@ class ProductController extends Controller implements HasMiddleware
         $categories = Category::all();
         $brands = Brand::all();
         $warehouses = Warehouse::all(); // Added
+        $units = \App\Models\Unit::where('status', 1)->get(); // Added
         
-        return view('tenant.products.index', compact('products', 'categories', 'brands', 'warehouses'));
+        return view('tenant.products.index', compact('products', 'categories', 'brands', 'warehouses', 'units'));
     }
 
     public function store(Request $request)
@@ -70,9 +71,11 @@ class ProductController extends Controller implements HasMiddleware
             'barcode' => 'nullable|string|max:255',
             'category_id' => 'nullable|exists:categories,id',
             'brand_id' => 'nullable|exists:brands,id',
+            'unit_id' => 'nullable|exists:units,id',
             'cost_price' => 'required|numeric|min:0',
             'selling_price' => 'required|numeric|min:0',
             'wholesale_price' => 'required|numeric|min:0',
+            'reorder_level' => 'required|numeric|min:0',
             'description' => 'nullable|array',
             'description.en' => 'nullable|string',
             'description.ar' => 'nullable|string',
@@ -121,9 +124,11 @@ class ProductController extends Controller implements HasMiddleware
             'barcode' => 'nullable|string|max:255',
             'category_id' => 'nullable|exists:categories,id',
             'brand_id' => 'nullable|exists:brands,id',
+            'unit_id' => 'nullable|exists:units,id',
             'cost_price' => 'required|numeric|min:0',
             'selling_price' => 'required|numeric|min:0',
             'wholesale_price' => 'required|numeric|min:0',
+            'reorder_level' => 'required|numeric|min:0',
             'description' => 'nullable|array',
             'description.en' => 'nullable|string',
             'description.ar' => 'nullable|string',
@@ -148,5 +153,78 @@ class ProductController extends Controller implements HasMiddleware
         $product->status = !$product->status;
         $product->save();
         return response()->json(['message' => ___('Status updated successfully.')]);
+    }
+
+    public function printBarcode(Request $request)
+    {
+        $products = Product::where('status', 1)->get();
+        return view('tenant.inventory.products.barcode', compact('products'));
+    }
+
+    public function generateBarcode(Request $request)
+    {
+        $request->validate([
+            'product_id' => 'required|exists:products,id',
+            'quantity' => 'required|integer|min:1|max:100',
+        ]);
+
+        $product = Product::findOrFail($request->product_id);
+        
+        $generator = new \Picqer\Barcode\BarcodeGeneratorHTML();
+        $barcode = $generator->getBarcode($product->sku ?? str_pad($product->id, 8, '0', STR_PAD_LEFT), $generator::TYPE_CODE_128, 2, 60);
+
+        return view('tenant.inventory.products.barcode_print', [
+            'product' => $product,
+            'barcode' => $barcode,
+            'quantity' => $request->quantity,
+            'code' => $product->sku ?? str_pad($product->id, 8, '0', STR_PAD_LEFT)
+        ]);
+    }
+
+    public function export(\App\Services\DataMigrationService $migrationService)
+    {
+        $callback = $migrationService->exportProducts();
+        
+        return response()->stream($callback, 200, [
+            "Content-type"        => "text/csv; charset=UTF-8",
+            "Content-Disposition" => "attachment; filename=products_export_" . date('Y-m-d') . ".csv",
+            "Pragma"              => "no-cache",
+            "Cache-Control"       => "must-revalidate, post-check=0, pre-check=0",
+            "Expires"             => "0"
+        ]);
+    }
+
+    public function import(Request $request, \App\Services\DataMigrationService $migrationService)
+    {
+        $request->validate([
+            'csv_file' => 'required|file|mimes:csv,txt'
+        ]);
+
+        try {
+            $result = $migrationService->importProducts($request->file('csv_file'));
+            
+            $msg = ___('Imported successfully.') . ' (' . $result['success'] . ' ' . ___('success') . ', ' . $result['failed'] . ' ' . ___('failed') . ')';
+            
+            if (!empty($result['errors'])) {
+                return back()->with('success', $msg)->with('import_errors', $result['errors']);
+            }
+            
+            return back()->with('success', $msg);
+        } catch (\Exception $e) {
+            return back()->with('error', $e->getMessage());
+        }
+    }
+
+    public function importTemplate(\App\Services\DataMigrationService $migrationService)
+    {
+        $callback = $migrationService->getProductTemplate();
+        
+        return response()->stream($callback, 200, [
+            "Content-type"        => "text/csv; charset=UTF-8",
+            "Content-Disposition" => "attachment; filename=products_import_template.csv",
+            "Pragma"              => "no-cache",
+            "Cache-Control"       => "must-revalidate, post-check=0, pre-check=0",
+            "Expires"             => "0"
+        ]);
     }
 }

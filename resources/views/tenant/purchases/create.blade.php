@@ -13,6 +13,12 @@
     <div class="container-fluid">
         <form id="purchaseForm">
             @csrf
+            @if(isset($purchaseOrder))
+                <input type="hidden" name="po_id" value="{{ $purchaseOrder->id }}">
+                <div class="alert alert-info shadow-sm mb-4 border-0" style="border-radius: 12px;">
+                    <i class="fas fa-info-circle mr-2"></i> {{ ___('This invoice is pre-filled from Purchase Order:') }} <strong>{{ $purchaseOrder->reference_no }}</strong>
+                </div>
+            @endif
             <div class="row">
                 <!-- Left Column: Header Info -->
                 <div class="col-md-8">
@@ -27,7 +33,7 @@
                                     <select name="supplier_id" class="form-control form-control-modern select2" required>
                                         <option value="">-- {{ ___('Choose Supplier') }} --</option>
                                         @foreach($suppliers as $supplier)
-                                            <option value="{{ $supplier->id }}">{{ $supplier->name }}</option>
+                                            <option value="{{ $supplier->id }}" {{ (isset($purchaseOrder) && $purchaseOrder->supplier_id == $supplier->id) ? 'selected' : '' }}>{{ $supplier->name }}</option>
                                         @endforeach
                                     </select>
                                 </div>
@@ -36,7 +42,7 @@
                                     <select name="warehouse_id" class="form-control form-control-modern select2" required>
                                         <option value="">-- {{ ___('Choose Warehouse') }} --</option>
                                         @foreach($warehouses as $warehouse)
-                                            <option value="{{ $warehouse->id }}">{{ $warehouse->name }}</option>
+                                            <option value="{{ $warehouse->id }}" {{ (isset($purchaseOrder) && $purchaseOrder->warehouse_id == $warehouse->id) ? 'selected' : '' }}>{{ $warehouse->name }}</option>
                                         @endforeach
                                     </select>
                                 </div>
@@ -75,20 +81,57 @@
                                     <thead class="bg-light">
                                         <tr>
                                             <th style="min-width: 300px;">{{ ___('Product') }}</th>
-                                            <th style="width: 150px;">{{ ___('Quantity') }}</th>
-                                            <th style="width: 150px;">{{ ___('Cost Price') }}</th>
-                                            <th style="width: 150px;">{{ ___('Subtotal') }}</th>
+                                            <th style="width: 150px;">{{ ___('Unit') }}</th>
+                                            <th style="width: 100px;">{{ ___('Quantity') }}</th>
+                                            <th style="width: 130px;">{{ ___('Cost Price') }}</th>
+                                            <th style="width: 130px;">{{ ___('Subtotal') }}</th>
                                             <th style="width: 50px;"></th>
                                         </tr>
                                     </thead>
                                     <tbody>
+                                        @if(isset($purchaseOrder))
+                                            @foreach($purchaseOrder->items as $index => $poItem)
+                                            <tr class="item-row">
+                                                <td>
+                                                    <select name="items[{{ $index }}][product_id]" class="form-control form-control-modern select2 product-select" required>
+                                                        <option value="">-- {{ ___('Choose Product') }} --</option>
+                                                        @foreach($products as $product)
+                                                            <option value="{{ $product->id }}" data-cost="{{ $product->cost_price }}" data-unit-id="{{ $product->unit_id }}" {{ $poItem->product_id == $product->id ? 'selected' : '' }}>{{ $product->name }}</option>
+                                                        @endforeach
+                                                    </select>
+                                                </td>
+                                                <td>
+                                                    <select name="items[{{ $index }}][unit_id]" class="form-control form-control-modern unit-select">
+                                                        <option value="{{ $poItem->unit_id }}" selected>{{ $poItem->unit->short_name ?? '' }}</option>
+                                                    </select>
+                                                </td>
+                                                <td>
+                                                    <input type="number" step="0.01" name="items[{{ $index }}][quantity]" class="form-control form-control-modern qty-input" value="{{ $poItem->quantity }}" required>
+                                                </td>
+                                                <td>
+                                                    <input type="number" step="0.01" name="items[{{ $index }}][cost_price]" class="form-control form-control-modern cost-input" value="{{ $poItem->cost_price }}" required>
+                                                </td>
+                                                <td>
+                                                    <input type="text" class="form-control form-control-modern subtotal-display" value="{{ number_format($poItem->subtotal, 2, '.', '') }}" readonly tabindex="-1" style="background: rgba(0,0,0,0.02)">
+                                                </td>
+                                                <td class="text-center align-middle">
+                                                    <button type="button" class="btn btn-link text-danger p-0 btn-remove-row" {{ $loop->first && count($purchaseOrder->items) == 1 ? 'style=display:none;' : '' }}><i class="fas fa-trash"></i></button>
+                                                </td>
+                                            </tr>
+                                            @endforeach
+                                        @else
                                         <tr class="item-row">
                                             <td>
                                                 <select name="items[0][product_id]" class="form-control form-control-modern select2 product-select" required>
                                                     <option value="">-- {{ ___('Choose Product') }} --</option>
                                                     @foreach($products as $product)
-                                                        <option value="{{ $product->id }}" data-cost="{{ $product->cost_price }}">{{ $product->name }}</option>
+                                                        <option value="{{ $product->id }}" data-cost="{{ $product->cost_price }}" data-unit-id="{{ $product->unit_id }}">{{ $product->name }}</option>
                                                     @endforeach
+                                                </select>
+                                            </td>
+                                            <td>
+                                                <select name="items[0][unit_id]" class="form-control form-control-modern unit-select">
+                                                    <option value="">-- {{ ___('Select') }} --</option>
                                                 </select>
                                             </td>
                                             <td>
@@ -104,6 +147,7 @@
                                                 <button type="button" class="btn btn-link text-danger p-0 btn-remove-row" style="display:none;"><i class="fas fa-trash"></i></button>
                                             </td>
                                         </tr>
+                                        @endif
                                     </tbody>
                                 </table>
                             </div>
@@ -168,7 +212,19 @@
 @push('scripts')
 <script>
 $(function () {
-    let itemIndex = 1;
+    const allUnits = @json($units);
+    let itemIndex = {{ isset($purchaseOrder) ? count($purchaseOrder->items) : 1 }};
+
+    @if(isset($purchaseOrder))
+        setTimeout(() => {
+            $('.product-select').each(function() {
+                // Initialize units for pre-filled products without triggering full re-calc if possible, 
+                // but re-triggering is safer for correct units dropdown
+                $(this).trigger('change');
+            });
+            calculateGrandTotal();
+        }, 500);
+    @endif
 
     $.ajaxSetup({
         headers: {'X-CSRF-TOKEN': '{{ csrf_token() }}'}
@@ -177,15 +233,21 @@ $(function () {
     // Dynamic Row Logic
     $('#btnAddRow').click(function() {
         let newRow = $('.item-row:first').clone();
-        newRow.find('select').attr('name', `items[${itemIndex}][product_id]`).val('').trigger('change');
-        newRow.find('.qty-input').attr('name', `items[${itemIndex}][quantity]`).val(1);
-        newRow.find('.cost-input').attr('name', `items[${itemIndex}][cost_price]`).val(0.00);
+        newRow.find('select.product-select').attr('name', `items[itemIndex][product_id]`).val('').trigger('change');
+        newRow.find('select.unit-select').attr('name', `items[itemIndex][unit_id]`).empty().append('<option value="">-- {{ ___('Select') }} --</option>');
+        newRow.find('.qty-input').attr('name', `items[itemIndex][quantity]`).val(1);
+        newRow.find('.cost-input').attr('name', `items[itemIndex][cost_price]`).val(0.00);
         newRow.find('.subtotal-display').val(0.00);
         newRow.find('.btn-remove-row').show();
         
         newRow.find('.select2-container').remove();
-        $('#itemsTable tbody').append(newRow);
-        newRow.find('.select2').select2({ theme: 'bootstrap4', width: '100%' });
+        
+        // Correcting index in name attribute
+        let rowHtml = newRow[0].outerHTML.replace(/items\[0\]/g, `items[${itemIndex}]`);
+        $('#itemsTable tbody').append(rowHtml);
+        
+        let appendedRow = $('#itemsTable tbody tr:last');
+        appendedRow.find('.select2').select2({ theme: 'bootstrap4', width: '100%' });
         itemIndex++;
     });
 
@@ -197,12 +259,49 @@ $(function () {
     // Calculations
     $(document).on('change', '.product-select', function() {
         let row = $(this).closest('tr');
-        let cost = $(this).find(':selected').data('cost');
-        if(cost) {
-            row.find('.cost-input').val(cost);
+        let baseUnitId = $(this).find(':selected').data('unit-id');
+        let unitSelect = row.find('.unit-select');
+        unitSelect.empty();
+        
+        if (baseUnitId) {
+            let relatedUnits = allUnits.filter(u => u.id == baseUnitId || u.base_unit_id == baseUnitId);
+            relatedUnits.forEach(u => {
+                unitSelect.append(`<option value="${u.id}" data-operator="${u.operator}" data-value="${u.operator_value}" ${u.id == baseUnitId ? 'selected' : ''}>${u.short_name}</option>`);
+            });
+        } else {
+            unitSelect.append('<option value="">--</option>');
+        }
+
+        updateRowPrice(row);
+    });
+
+    $(document).on('change', '.unit-select', function() {
+        updateRowPrice($(this).closest('tr'));
+    });
+
+    function updateRowPrice(row) {
+        let productOption = row.find('.product-select :selected');
+        let baseCost = parseFloat(productOption.data('cost')) || 0;
+        
+        if(baseCost !== undefined) {
+            let unitOption = row.find('.unit-select :selected');
+            let finalCost = baseCost;
+            
+            if (unitOption.val()) {
+                let operator = unitOption.data('operator');
+                let value = parseFloat(unitOption.data('value')) || 1;
+                
+                if (operator == '*') {
+                    finalCost = baseCost * value;
+                } else if (operator == '/') {
+                    finalCost = baseCost / value;
+                }
+            }
+            
+            row.find('.cost-input').val(parseFloat(finalCost).toFixed(2));
             calculateRowSubtotal(row);
         }
-    });
+    }
 
     $(document).on('input', '.qty-input, .cost-input, #discount_amount, #tax_amount, #paid_amount', function() {
         if($(this).hasClass('qty-input') || $(this).hasClass('cost-input')) {

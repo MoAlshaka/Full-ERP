@@ -49,7 +49,16 @@ class CRMController extends Controller implements HasMiddleware
 
         $validated['tenant_id'] = Auth::user()->tenant_id;
         $validated['status'] = 'new';
-        Lead::create($validated);
+        $lead = Lead::create($validated);
+
+        // Notify Tenant about the new lead
+        notifyTenant(
+            $validated['tenant_id'],
+            ___('New Lead Acquired'),
+            ___('A new lead "') . $lead->name . ___('" has been added to the system.'),
+            route('tenant.crm.leads.index'),
+            'info'
+        );
 
         if ($request->ajax()) {
             return response()->json(['message' => ___('Lead created successfully.')]);

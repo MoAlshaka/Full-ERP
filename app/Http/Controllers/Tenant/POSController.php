@@ -21,7 +21,7 @@ class POSController extends Controller implements HasMiddleware
     public static function middleware(): array
     {
         return [
-            new Middleware('permission:manage pos'),
+            new Middleware('permission:manage pos', only: ['index', 'create', 'store', 'complete']),
         ];
     }
     protected SalesService $salesService;
@@ -37,19 +37,19 @@ class POSController extends Controller implements HasMiddleware
         $warehouses = Warehouse::where('status', 1)->get();
         // Load initial products (top 20)
         $products = Product::where('status', 1)->latest()->take(20)->get();
-        
+
         return view('tenant.pos.index', compact('customers', 'warehouses', 'products'));
     }
 
     public function searchProducts(Request $request)
     {
         $query = Product::where('status', 1);
-        
+
         if ($request->filled('q')) {
-            $query->where(function($q) use ($request) {
+            $query->where(function ($q) use ($request) {
                 $q->where('name', 'like', '%' . $request->q . '%')
-                  ->orWhere('sku', 'like', '%' . $request->q . '%')
-                  ->orWhere('barcode', 'like', '%' . $request->q . '%');
+                    ->orWhere('sku', 'like', '%' . $request->q . '%')
+                    ->orWhere('barcode', 'like', '%' . $request->q . '%');
             });
         }
 
@@ -59,7 +59,7 @@ class POSController extends Controller implements HasMiddleware
 
     public function store(Request $request)
     {
-        if(!$request->ajax()) abort(403);
+        if (!$request->ajax()) abort(403);
 
         $validated = $request->validate([
             'customer_id' => 'required|exists:customers,id',

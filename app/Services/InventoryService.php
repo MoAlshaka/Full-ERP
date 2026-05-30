@@ -4,11 +4,31 @@ namespace App\Services;
 
 use App\Models\Inventory;
 use App\Models\InventoryMovement;
+use App\Models\Unit;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Auth;
 
 class InventoryService
 {
+    /**
+     * Convert quantity to base unit using unit's operator and value.
+     */
+    public function convertToBaseUnit($quantity, $unitId)
+    {
+        $unit = Unit::find($unitId);
+        if (!$unit || !$unit->base_unit_id) {
+            return $quantity;
+        }
+
+        if ($unit->operator == '*') {
+            return $quantity * $unit->operator_value;
+        } elseif ($unit->operator == '/') {
+            return $quantity / $unit->operator_value;
+        }
+
+        return $quantity;
+    }
+
     /**
      * Adjust stock for a product in a warehouse.
      * 
@@ -18,19 +38,23 @@ class InventoryService
      * @param string $type opening, adjustment, sales, purchase, transfer
      * @param string|null $notes
      * @param int|null $referenceId
+     * @param int|null $unitId
      * @return void
      */
-    public function adjustStock($productId, $warehouseId, $quantity, $type, $notes = null, $referenceId = null)
+    public function adjustStock($productId, $warehouseId, $quantity, $type, $notes = null, $referenceId = null, $unitId = null)
     {
-        DB::transaction(function () use ($productId, $warehouseId, $quantity, $type, $notes, $referenceId) {
+        // Convert to base unit if unitId is provided
+        $baseQuantity = $unitId ? $this->convertToBaseUnit($quantity, $unitId) : $quantity;
+
+        DB::transaction(function () use ($productId, $warehouseId, $quantity, $baseQuantity, $type, $notes, $referenceId) {
             $tenantId = Auth::guard('admin')->check() ? Auth::guard('admin')->user()->tenant_id : Auth::user()->tenant_id;
 
-            // 1. Record the movement
+            // 1. Record the movement (using original quantity for history, but baseQuantity for stock)
             InventoryMovement::create([
                 'tenant_id' => $tenantId,
                 'product_id' => $productId,
                 'warehouse_id' => $warehouseId,
-                'quantity' => $quantity,
+                'quantity' => $baseQuantity, // We store base unit quantity in movement records for consistency
                 'type' => $type,
                 'reference_id' => $referenceId,
                 'user_id' => Auth::id(),
@@ -43,14 +67,14 @@ class InventoryService
                 ->first();
 
             if ($inventory) {
-                $inventory->quantity += $quantity;
+                $inventory->quantity += $baseQuantity;
                 $inventory->save();
             } else {
                 Inventory::create([
                     'tenant_id' => $tenantId,
                     'product_id' => $productId,
                     'warehouse_id' => $warehouseId,
-                    'quantity' => $quantity
+                    'quantity' => $baseQuantity
                 ]);
             }
         });
@@ -69,6 +93,15 @@ class InventoryService
         }
 
         return $query->sum('quantity');
+    }
+
+    /**
+     * Get total stock of a product across all warehouses.
+     * This is an alias for getStock without warehouse parameter.
+     */
+    public function getProductTotalStock($productId)
+    {
+        return $this->getStock($productId);
     }
 
     /**

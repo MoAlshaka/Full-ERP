@@ -14,8 +14,8 @@ class CustomerController extends Controller implements HasMiddleware
     public static function middleware(): array
     {
         return [
-            new Middleware('permission:view sales', only: ['index']),
-            new Middleware('permission:manage customers', only: ['store', 'edit', 'update', 'destroy', 'toggleStatus']),
+            new Middleware('permission:view sales', only: ['index', 'export']),
+            new Middleware('permission:manage customers', only: ['store', 'edit', 'update', 'destroy', 'toggleStatus', 'import', 'importTemplate']),
         ];
     }
 
@@ -97,5 +97,52 @@ class CustomerController extends Controller implements HasMiddleware
         $customer->status = !$customer->status;
         $customer->save();
         return response()->json(['message' => ___('Status updated successfully.')]);
+    }
+
+    public function export(\App\Services\DataMigrationService $migrationService)
+    {
+        $callback = $migrationService->exportCustomers();
+        
+        return response()->stream($callback, 200, [
+            "Content-type"        => "text/csv; charset=UTF-8",
+            "Content-Disposition" => "attachment; filename=customers_export_" . date('Y-m-d') . ".csv",
+            "Pragma"              => "no-cache",
+            "Cache-Control"       => "must-revalidate, post-check=0, pre-check=0",
+            "Expires"             => "0"
+        ]);
+    }
+
+    public function import(Request $request, \App\Services\DataMigrationService $migrationService)
+    {
+        $request->validate([
+            'csv_file' => 'required|file|mimes:csv,txt'
+        ]);
+
+        try {
+            $result = $migrationService->importCustomers($request->file('csv_file'));
+            
+            $msg = ___('Imported successfully.') . ' (' . $result['success'] . ' ' . ___('success') . ', ' . $result['failed'] . ' ' . ___('failed') . ')';
+            
+            if (!empty($result['errors'])) {
+                return back()->with('success', $msg)->with('import_errors', $result['errors']);
+            }
+            
+            return back()->with('success', $msg);
+        } catch (\Exception $e) {
+            return back()->with('error', $e->getMessage());
+        }
+    }
+
+    public function importTemplate(\App\Services\DataMigrationService $migrationService)
+    {
+        $callback = $migrationService->getCustomerTemplate();
+        
+        return response()->stream($callback, 200, [
+            "Content-type"        => "text/csv; charset=UTF-8",
+            "Content-Disposition" => "attachment; filename=customers_import_template.csv",
+            "Pragma"              => "no-cache",
+            "Cache-Control"       => "must-revalidate, post-check=0, pre-check=0",
+            "Expires"             => "0"
+        ]);
     }
 }

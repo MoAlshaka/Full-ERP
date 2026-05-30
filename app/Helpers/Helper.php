@@ -110,3 +110,15 @@ if (!function_exists('isActiveRoute')) {
 /**
  * get current business type record from the url
  */
+/**
+ * Notify all users in a tenant.
+ */
+if (!function_exists('notifyTenant')) {
+    function notifyTenant($tenantId, $title, $message, $actionUrl = null, $type = 'info')
+    {
+        $users = \App\Models\User::where('tenant_id', $tenantId)->get();
+        foreach ($users as $user) {
+            $user->notify(new \App\Notifications\SystemNotification($title, $message, $actionUrl, $type, $tenantId));
+        }
+    }
+}

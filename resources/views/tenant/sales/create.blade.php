@@ -62,6 +62,17 @@
                                     </select>
                                 </div>
                             </div>
+                            <div class="row mt-3">
+                                <div class="col-md-4 form-group form-group-modern">
+                                    <label>{{ ___('Sales Delegate (Optional)') }}</label>
+                                    <select name="delegate_id" class="form-control form-control-modern select2">
+                                        <option value="">-- {{ ___('Choose Delegate') }} --</option>
+                                        @foreach($delegates as $delegate)
+                                            <option value="{{ $delegate->id }}">{{ $delegate->name }}</option>
+                                        @endforeach
+                                    </select>
+                                </div>
+                            </div>
                         </div>
                     </div>
 
@@ -78,9 +89,10 @@
                                     <thead class="bg-light">
                                         <tr>
                                             <th style="min-width: 300px;">{{ ___('Product') }}</th>
-                                            <th style="width: 120px;">{{ ___('Qty') }}</th>
-                                            <th style="width: 150px;">{{ ___('Price') }}</th>
-                                            <th style="width: 150px;">{{ ___('Subtotal') }}</th>
+                                            <th style="width: 150px;">{{ ___('Unit') }}</th>
+                                            <th style="width: 100px;">{{ ___('Qty') }}</th>
+                                            <th style="width: 130px;">{{ ___('Price') }}</th>
+                                            <th style="width: 130px;">{{ ___('Subtotal') }}</th>
                                             <th style="width: 50px;"></th>
                                         </tr>
                                     </thead>
@@ -92,10 +104,16 @@
                                                     @foreach($products as $product)
                                                         <option value="{{ $product->id }}" 
                                                                 data-retail="{{ $product->selling_price }}" 
-                                                                data-wholesale="{{ $product->wholesale_price }}">
+                                                                data-wholesale="{{ $product->wholesale_price }}"
+                                                                data-unit-id="{{ $product->unit_id }}">
                                                             {{ $product->name }}
                                                         </option>
                                                     @endforeach
+                                                </select>
+                                            </td>
+                                            <td>
+                                                <select name="items[0][unit_id]" class="form-control form-control-modern unit-select">
+                                                    <option value="">-- {{ ___('Select') }} --</option>
                                                 </select>
                                             </td>
                                             <td>
@@ -166,20 +184,27 @@
 @push('scripts')
 <script>
 $(function () {
+    const allUnits = @json($units);
     let itemIndex = 1;
 
     // Row Logic
     $('#btnAddRow').click(function() {
         let newRow = $('.item-row:first').clone();
-        newRow.find('select').attr('name', `items[${itemIndex}][product_id]`).val('').trigger('change');
-        newRow.find('.qty-input').attr('name', `items[${itemIndex}][quantity]`).val(1);
-        newRow.find('.price-input').attr('name', `items[${itemIndex}][unit_price]`).val(0.00);
+        newRow.find('select.product-select').attr('name', `items[itemIndex][product_id]`).val('').trigger('change');
+        newRow.find('select.unit-select').attr('name', `items[itemIndex][unit_id]`).empty().append('<option value="">-- {{ ___('Select') }} --</option>');
+        newRow.find('.qty-input').attr('name', `items[itemIndex][quantity]`).val(1);
+        newRow.find('.price-input').attr('name', `items[itemIndex][unit_price]`).val(0.00);
         newRow.find('.subtotal-display').val(0.00);
         newRow.find('.btn-remove-row').show();
         
         newRow.find('.select2-container').remove();
-        $('#itemsTable tbody').append(newRow);
-        newRow.find('.select2').select2({ theme: 'bootstrap4', width: '100%' });
+        
+        // Correcting index in name attribute
+        let rowHtml = newRow[0].outerHTML.replace(/items\[0\]/g, `items[${itemIndex}]`);
+        $('#itemsTable tbody').append(rowHtml);
+        
+        let appendedRow = $('#itemsTable tbody tr:last');
+        appendedRow.find('.select2').select2({ theme: 'bootstrap4', width: '100%' });
         itemIndex++;
     });
 
@@ -191,21 +216,57 @@ $(function () {
     // Pricing & Calculations
     $(document).on('change', '.product-select, #price_category', function() {
         let category = $('#price_category').val();
-        
+        let row = $(this).closest('tr');
+
         if($(this).attr('id') === 'price_category') {
             $('.item-row').each(function() {
                 updateRowPrice($(this), category);
             });
         } else {
-            updateRowPrice($(this).closest('tr'), category);
+            // Update Units for this product
+            let baseUnitId = $(this).find(':selected').data('unit-id');
+            let unitSelect = row.find('.unit-select');
+            unitSelect.empty();
+            
+            if (baseUnitId) {
+                let relatedUnits = allUnits.filter(u => u.id == baseUnitId || u.base_unit_id == baseUnitId);
+                relatedUnits.forEach(u => {
+                    unitSelect.append(`<option value="${u.id}" data-operator="${u.operator}" data-value="${u.operator_value}" ${u.id == baseUnitId ? 'selected' : ''}>${u.short_name}</option>`);
+                });
+            } else {
+                unitSelect.append('<option value="">--</option>');
+            }
+
+            updateRowPrice(row, category);
         }
     });
 
+    $(document).on('change', '.unit-select', function() {
+        let row = $(this).closest('tr');
+        let category = $('#price_category').val();
+        updateRowPrice(row, category);
+    });
+
     function updateRowPrice(row, category) {
-        let option = row.find('.product-select :selected');
-        let price = category === 'retail' ? option.data('retail') : option.data('wholesale');
-        if(price !== undefined) {
-            row.find('.price-input').val(price);
+        let productOption = row.find('.product-select :selected');
+        let basePrice = category === 'retail' ? productOption.data('retail') : productOption.data('wholesale');
+        
+        if(basePrice !== undefined) {
+            let unitOption = row.find('.unit-select :selected');
+            let finalPrice = basePrice;
+            
+            if (unitOption.val()) {
+                let operator = unitOption.data('operator');
+                let value = parseFloat(unitOption.data('value')) || 1;
+                
+                if (operator == '*') {
+                    finalPrice = basePrice * value;
+                } else if (operator == '/') {
+                    finalPrice = basePrice / value;
+                }
+            }
+            
+            row.find('.price-input').val(parseFloat(finalPrice).toFixed(2));
             calculateRowSubtotal(row);
         }
     }

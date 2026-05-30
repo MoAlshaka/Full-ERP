@@ -10,14 +10,55 @@
 @section('content')
 <div class="content animate-fade-in">
     <div class="container-fluid">
-        @can('manage products')
-        <!-- Add Button -->
-        <div class="d-flex mb-3">
-            <button type="button" class="btn btn-success btn-add" style="border-radius: 50rem; padding: 0.75rem 1.5rem;">
-                <i class="fas fa-plus"></i> {{ ___('Add Product') }}
-            </button>
+        @if(session('success'))
+            <div class="alert alert-success alert-dismissible fade show" role="alert" style="border-radius: var(--radius-md);">
+                <i class="fas fa-check-circle mr-2"></i> {{ session('success') }}
+                <button type="button" class="close" data-dismiss="alert" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+        @endif
+        @if(session('error'))
+            <div class="alert alert-danger alert-dismissible fade show" role="alert" style="border-radius: var(--radius-md);">
+                <i class="fas fa-exclamation-circle mr-2"></i> {{ session('error') }}
+                <button type="button" class="close" data-dismiss="alert" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+        @endif
+        @if(session('import_errors'))
+            <div class="alert alert-warning alert-dismissible fade show" role="alert" style="border-radius: var(--radius-md); max-height: 250px; overflow-y: auto;">
+                <h5 class="font-weight-bold"><i class="fas fa-exclamation-triangle mr-2"></i> {{ ___('Some rows failed during import:') }}</h5>
+                <ul class="mb-0">
+                    @foreach(session('import_errors') as $import_error)
+                        <li>{{ $import_error }}</li>
+                    @endforeach
+                </ul>
+                <button type="button" class="close" data-dismiss="alert" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+        @endif
+
+        <div class="d-flex mb-3 justify-content-between align-items-center flex-wrap">
+            <div class="d-flex">
+                @can('manage products')
+                <button type="button" class="btn btn-success btn-add mr-2" style="border-radius: 50rem; padding: 0.75rem 1.5rem;">
+                    <i class="fas fa-plus"></i> {{ ___('Add Product') }}
+                </button>
+                <button type="button" class="btn btn-info btn-import" style="border-radius: 50rem; padding: 0.75rem 1.5rem;" data-toggle="modal" data-target="#importModal">
+                    <i class="fas fa-file-import"></i> {{ ___('Import Products') }}
+                </button>
+                @endcan
+            </div>
+            <div>
+                @can('view inventory')
+                <a href="{{ route('tenant.products.export') }}" class="btn btn-primary" style="border-radius: 50rem; padding: 0.75rem 1.5rem;">
+                    <i class="fas fa-file-export"></i> {{ ___('Export Products') }}
+                </a>
+                @endcan
+            </div>
         </div>
-        @endcan
         <!-- Filters -->
         <div class="card card-modern mb-4">
             <div class="card-body">
@@ -67,6 +108,7 @@
                                 <th class="border-top-0">{{ ___('Product') }}</th>
                                 <th class="border-top-0">{{ ___('Category & Brand') }}</th>
                                 <th class="border-top-0">{{ ___('Price') }}</th>
+                                <th class="border-top-0">{{ ___('Stock') }}</th>
                                 <th class="border-top-0">{{ ___('Status') }}</th>
                                 <th class="border-top-0" style="width: 180px;">{{ ___('Actions') }}</th>
                             </tr>
@@ -91,6 +133,16 @@
                                     <div><span class="text-muted small">{{ ___('Cost') }}:</span> {{ number_format($product->cost_price, 2) }}</div>
                                     <div class="font-weight-bold"><span class="text-muted small">{{ ___('Selling') }}:</span> {{ number_format($product->selling_price, 2) }}</div>
                                     <div><span class="text-muted small">{{ ___('Wholesale') }}:</span> {{ number_format($product->wholesale_price, 2) }}</div>
+                                </td>
+                                <td>
+                                    @php $totalStock = $product->total_stock; @endphp
+                                    <div class="font-weight-bold {{ $totalStock <= $product->reorder_level ? 'text-danger' : 'text-success' }}">
+                                        {{ number_format($totalStock, 2) }} {{ $product->unit->short_name ?? '' }}
+                                    </div>
+                                    <div class="text-muted small">{{ ___('Alert at:') }} {{ number_format($product->reorder_level, 2) }}</div>
+                                    @if($totalStock <= $product->reorder_level)
+                                        <span class="badge badge-danger px-2 py-1 mt-1" style="font-size: 10px;">{{ ___('LOW STOCK') }}</span>
+                                    @endif
                                 </td>
                                 <td>
                                     <div class="custom-control custom-switch custom-switch-md">
@@ -191,7 +243,7 @@
                     </div>
 
                     <div class="row">
-                        <div class="col-md-6 form-group form-group-modern">
+                        <div class="col-md-4 form-group form-group-modern">
                             <label for="brand_id">{{ ___('Brand') }}</label>
                             <select name="brand_id" id="brand_id" class="form-control form-control-modern select2">
                                 <option value="">-- {{ ___('No Brand') }} --</option>
@@ -200,7 +252,16 @@
                                 @endforeach
                             </select>
                         </div>
-                        <div class="col-md-6 form-group form-group-modern">
+                        <div class="col-md-4 form-group form-group-modern">
+                            <label for="unit_id">{{ ___('Unit') }}</label>
+                            <select name="unit_id" id="unit_id" class="form-control form-control-modern select2">
+                                <option value="">-- {{ ___('No Unit') }} --</option>
+                                @foreach($units as $unit)
+                                    <option value="{{ $unit->id }}">{{ $unit->name }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div class="col-md-4 form-group form-group-modern">
                             <label for="status">{{ ___('Status') }} <span class="text-danger">*</span></label>
                             <select name="status" id="status" class="form-control form-control-modern select2" required>
                                 <option value="1">{{ ___('Active') }}</option>
@@ -218,9 +279,13 @@
                             <label for="selling_price">{{ ___('Retail Price') }} <span class="text-danger">*</span></label>
                             <input type="number" step="0.01" min="0" name="selling_price" id="selling_price" class="form-control form-control-modern" value="0.00" required>
                         </div>
-                        <div class="col-md-4 form-group form-group-modern">
+                        <div class="col-md-3 form-group form-group-modern">
                             <label for="wholesale_price">{{ ___('Wholesale Price') }} <span class="text-danger">*</span></label>
                             <input type="number" step="0.01" min="0" name="wholesale_price" id="wholesale_price" class="form-control form-control-modern" value="0.00" required>
+                        </div>
+                        <div class="col-md-3 form-group form-group-modern">
+                            <label for="reorder_level">{{ ___('Low Stock Alert At') }} <span class="text-danger">*</span></label>
+                            <input type="number" step="0.01" min="0" name="reorder_level" id="reorder_level" class="form-control form-control-modern" value="0.00" required title="{{ ___('Receive alerts when stock falls below this level') }}">
                         </div>
                     </div>
 
@@ -261,6 +326,48 @@
         </div>
     </div>
 </div>
+
+<!-- Import Modal -->
+@can('manage products')
+<div class="modal fade" id="importModal" tabindex="-1" role="dialog" aria-hidden="true" style="backdrop-filter: blur(5px);">
+    <div class="modal-dialog modal-dialog-centered" role="document">
+        <div class="modal-content" style="border-radius: var(--radius-lg); border: 1px solid var(--glass-border); box-shadow: var(--card-shadow);">
+            <div class="modal-header border-bottom-0">
+                <h5 class="modal-title font-weight-bold"><i class="fas fa-file-import mr-2 text-info"></i> {{ ___('Import Products') }}</h5>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            
+            <form action="{{ route('tenant.products.import') }}" method="POST" enctype="multipart/form-data">
+                @csrf
+                <div class="modal-body">
+                    <p class="text-muted mb-4">{{ ___('Download the template file first to fill in your product data in the correct format.') }}</p>
+                    
+                    <div class="d-flex mb-4">
+                        <a href="{{ route('tenant.products.import.template') }}" class="btn btn-outline-primary btn-sm btn-block" style="border-radius: var(--radius-md); padding: 0.5rem 1rem;">
+                            <i class="fas fa-download mr-1"></i> {{ ___('Download CSV Template') }}
+                        </a>
+                    </div>
+                    
+                    <div class="form-group form-group-modern">
+                        <label for="csv_file">{{ ___('Choose CSV File') }} <span class="text-danger">*</span></label>
+                        <div class="custom-file custom-file-modern">
+                            <input type="file" name="csv_file" class="custom-file-input" id="csv_file" accept=".csv,.txt" required>
+                            <label class="custom-file-label" for="csv_file">{{ ___('Choose file...') }}</label>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="modal-footer border-top-0 justify-content-start">
+                    <button type="submit" class="btn btn-modern-primary">{{ ___('Upload and Import') }}</button>
+                    <button type="button" class="btn btn-light" data-dismiss="modal" style="border-radius: 50rem;">{{ ___('Cancel') }}</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+@endcan
 @endsection
 
 @push('scripts')
@@ -320,6 +427,7 @@ $(function () {
         // Reset Select2 properly
         $('#category_id').val('').trigger('change');
         $('#brand_id').val('').trigger('change');
+        $('#unit_id').val('').trigger('change');
         
         $('#row_id').val('');
         $('#formErrors').addClass('d-none');
@@ -354,11 +462,13 @@ $(function () {
             $('#cost_price').val(res.data.cost_price);
             $('#selling_price').val(res.data.selling_price);
             $('#wholesale_price').val(res.data.wholesale_price);
+            $('#reorder_level').val(res.data.reorder_level);
             $('#status').val(res.data.status).trigger('change');
 
             // Set Select2 values dynamically
             $('#category_id').val(res.data.category_id).trigger('change');
             $('#brand_id').val(res.data.brand_id).trigger('change');
+            $('#unit_id').val(res.data.unit_id).trigger('change');
             
             // Hide initial stock fields on Edit
             $('#initial_stock_row').hide();
@@ -409,6 +519,12 @@ $(function () {
             barcode += chars.charAt(Math.floor(Math.random() * chars.length));
         }
         $('#barcode').val(barcode);
+    });
+
+    // Custom file input label toggle
+    $('.custom-file-input').on('change', function() {
+        let fileName = $(this).val().split('\\').pop();
+        $(this).next('.custom-file-label').addClass("selected").html(fileName);
     });
 });
 </script>

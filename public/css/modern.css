@@ -321,9 +321,14 @@
 }
 
 [dir="rtl"] .main-sidebar {
-    right: 0 !important;
-    left: auto !important;
     direction: rtl !important;
+}
+
+@media (min-width: 992px) {
+    [dir="rtl"] .main-sidebar {
+        right: 0 !important;
+        left: auto !important;
+    }
 }
 
 /* Page Header & Breadcrumbs Alignment */
@@ -348,12 +353,37 @@
     align-items: center;
 }
 
-/* Force content to respect the right sidebar */
-[dir="rtl"] .content-wrapper,
-[dir="rtl"] .main-footer,
-[dir="rtl"] .main-header {
-    margin-right: 250px !important;
-    margin-left: 0 !important;
+/* Force content to respect the right sidebar (Desktop only) */
+@media (min-width: 992px) {
+    [dir="rtl"] .content-wrapper,
+    [dir="rtl"] .main-footer,
+    [dir="rtl"] .main-header {
+        margin-right: 250px !important;
+        margin-left: 0 !important;
+    }
+}
+
+@media (max-width: 991.98px) {
+    [dir="rtl"] .content-wrapper,
+    [dir="rtl"] .main-footer,
+    [dir="rtl"] .main-header {
+        margin-right: 0 !important;
+        margin-left: 0 !important;
+    }
+
+    /* Bulletproof Mobile Sidebar Hiding */
+    [dir="rtl"] .main-sidebar, 
+    [dir="rtl"] .main-sidebar::before {
+        margin-left: 0 !important;
+        margin-right: 0 !important;
+        transform: translateX(100%) !important;
+        transition: transform .3s ease-in-out !important;
+    }
+
+    [dir="rtl"] .sidebar-open .main-sidebar, 
+    [dir="rtl"] .sidebar-open .main-sidebar::before {
+        transform: translateX(0) !important;
+    }
 }
 
 /* Sidebar Branding RTL - Balanced & Professional */
@@ -477,17 +507,19 @@
 }
 
 /* Sidebar Collapse State */
-[dir="rtl"].sidebar-collapse .main-sidebar {
-    width: 4.6rem !important;
+@media (min-width: 992px) {
+    [dir="rtl"] .sidebar-collapse .main-sidebar {
+        width: 4.6rem !important;
+    }
+
+    [dir="rtl"] .sidebar-collapse .content-wrapper,
+    [dir="rtl"] .sidebar-collapse .main-header,
+    [dir="rtl"] .sidebar-collapse .main-footer {
+        margin-right: 4.6rem !important;
+    }
 }
 
-[dir="rtl"].sidebar-collapse .content-wrapper,
-[dir="rtl"].sidebar-collapse .main-header,
-[dir="rtl"].sidebar-collapse .main-footer {
-    margin-right: 4.6rem !important;
-}
-
-[dir="rtl"].sidebar-collapse .main-sidebar .brand-link .brand-text {
+[dir="rtl"] .sidebar-collapse .main-sidebar .brand-link .brand-text {
     display: none !important;
 }
 

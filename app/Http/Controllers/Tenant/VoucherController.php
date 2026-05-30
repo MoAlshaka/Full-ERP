@@ -17,7 +17,10 @@ class VoucherController extends Controller implements HasMiddleware
     public static function middleware(): array
     {
         return [
-            new Middleware('permission:create voucher'),
+            new Middleware('permission:view reports', only: ['index', 'show']),
+            new Middleware('permission:create voucher', only: ['create', 'store']),
+            new Middleware('permission:edit voucher', only: ['edit', 'update']),
+            new Middleware('permission:delete voucher', only: ['destroy']),
         ];
     }
     protected VoucherService $voucherService;
@@ -32,7 +35,7 @@ class VoucherController extends Controller implements HasMiddleware
         $vouchers = Voucher::with(['customer', 'supplier', 'safeAccount'])
             ->latest()
             ->paginate(15);
-            
+
         return view('tenant.vouchers.index', compact('vouchers'));
     }
 
@@ -40,12 +43,12 @@ class VoucherController extends Controller implements HasMiddleware
     {
         $customers = Customer::where('status', 1)->get();
         $suppliers = Supplier::where('status', 1)->get();
-        
+
         // Safes/Banks: Children of Cash (1100 range) or Bank (1102)
         // For simplicity, select accounts where is_group is false and type is asset
         $safes = Account::where('is_group', false)
             ->whereIn('type', ['asset'])
-            ->where(function($q) {
+            ->where(function ($q) {
                 $q->where('code', 'like', '110%'); // Cash & Bank range in our standard COA
             })
             ->get();
@@ -61,7 +64,7 @@ class VoucherController extends Controller implements HasMiddleware
 
     public function store(Request $request)
     {
-        if(!$request->ajax()) abort(403);
+        if (!$request->ajax()) abort(403);
 
         $validated = $request->validate([
             'type' => 'required|in:receipt,payment',

@@ -30,8 +30,9 @@ class SalesService
 
         // 1. Pre-validation: Check stock availability
         foreach ($invoice->items as $item) {
+            $quantityInBaseUnit = $this->inventoryService->convertToBaseUnit($item->quantity, $item->unit_id);
             $currentStock = $this->inventoryService->getStock($item->product_id, $invoice->warehouse_id);
-            if ($currentStock < $item->quantity) {
+            if ($currentStock < $quantityInBaseUnit) {
                 $product = $item->product;
                 throw new \Exception(___('Insufficient stock for product:') . ' ' . $product->name . ' (' . ___('Available:') . ' ' . $currentStock . ')');
             }
@@ -46,7 +47,8 @@ class SalesService
                     -$item->quantity, // Negative for deduction
                     'sales',
                     ___('Sales Invoice #') . $invoice->invoice_no,
-                    $invoice->id
+                    $invoice->id,
+                    $item->unit_id
                 );
             }
 
@@ -61,6 +63,30 @@ class SalesService
 
             // 5. Mark as Completed
             $invoice->update(['status' => 'completed']);
+
+            // 6. Notify Tenant about the new sale
+            notifyTenant(
+                $invoice->tenant_id, 
+                ___('New Sales Invoice'), 
+                ___('Invoice #') . $invoice->invoice_no . ___(' has been completed for ') . $invoice->customer->name,
+                route('tenant.sales.show', $invoice->id),
+                'success'
+            );
+
+            // 7. Check for Low Stock after adjustment and notify if needed
+            foreach ($invoice->items as $item) {
+                $product = $item->product;
+                $currentStock = $this->inventoryService->getProductTotalStock($product->id);
+                if ($currentStock <= $product->reorder_level) {
+                    notifyTenant(
+                        $invoice->tenant_id,
+                        ___('Low Stock Alert'),
+                        ___('Product ') . $product->name . ___(' is low on stock. Current quantity: ') . $currentStock,
+                        route('tenant.products.index'),
+                        'warning'
+                    );
+                }
+            }
         });
     }
 

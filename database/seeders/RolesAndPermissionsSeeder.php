@@ -20,19 +20,23 @@ class RolesAndPermissionsSeeder extends Seeder
         app()[PermissionRegistrar::class]->forgetCachedPermissions();
 
         // 1. Create Global System Administrator in Admins table First
-        $globalAdmin = \App\Models\Admin::create([
-            'name' => 'Global System Admin',
-            'email' => 'system@erp.com',
-            'password' => Hash::make('password'),
-        ]);
+        $globalAdmin = \App\Models\Admin::firstOrCreate(
+            ['email' => 'system@erp.com'],
+            [
+                'name' => 'Global System Admin',
+                'password' => Hash::make('password'),
+            ]
+        );
 
         // 2. Create a Default Tenant (Created by Admins logically)
-        $tenant = \App\Models\Tenant::create([
-            'name' => 'Main Company',
-            'domain' => 'main',
-            'status' => 'active',
-            'plan' => 'enterprise'
-        ]);
+        $tenant = \App\Models\Tenant::firstOrCreate(
+            ['domain' => 'main'],
+            [
+                'name' => 'Main Company',
+                'status' => 'active',
+                'plan' => 'enterprise'
+            ]
+        );
 
         // 3. Set the global Spatie Team ID to this Tenant
         setPermissionsTeamId($tenant->id);
@@ -40,33 +44,116 @@ class RolesAndPermissionsSeeder extends Seeder
         // 4. Define All Permissions (Action Module)
         $permissions = [
             // User & Role Management
-            'view users', 'create users', 'edit users', 'delete users',
-            'view roles', 'create roles', 'edit roles', 'delete roles',
-            
+            'view users',
+            'create users',
+            'edit users',
+            'delete users',
+            'view roles',
+            'create roles',
+            'edit roles',
+            'delete roles',
+
             // Inventory
-            'view inventory', 'manage products', 'manage categories', 'manage brands', 
-            'manage warehouses', 'adjust stock', 'transfer stock', 'audit stock',
-            
+            'view inventory',
+            'manage products',
+            'manage categories',
+            'manage brands',
+            'manage warehouses',
+            'manage units',
+            'adjust stock',
+            'edit stock adjustment',
+            'delete stock adjustment',
+            'transfer stock',
+            'audit stock',
+
             // Sales & Purchases
-            'view sales', 'create sale', 'delete sale', 'view sales returns',
-            'view purchases', 'create purchase', 'manage suppliers', 'manage customers',
+            'view sales',
+            'create sale',
+            'edit sale',
+            'delete sale',
+            'manage sales',
+            'view sales returns',
+            'create sales returns',
+            'edit sales returns',
+            'delete sales returns',
+            'view purchases',
+            'create purchase',
+            'edit purchase',
+            'delete purchase',
+            'create purchase returns',
+            'edit purchase returns',
+            'delete purchase returns',
+            'manage suppliers',
+            'manage customers',
             'manage pos',
-            
+            'manage purchase orders',
+            'view quotations',
+            'create quotations',
+            'edit quotations',
+            'delete quotations',
+            'view delegates',
+            'create delegates',
+            'edit delegates',
+            'delete delegates',
+
             // CRM
-            'view leads', 'manage leads', 'view pipeline', 'manage deals',
-            
+            'view leads',
+            'manage leads',
+            'view pipeline',
+            'manage deals',
+
             // Accounting
-            'view coa', 'view ledger', 'view reports', 'create voucher', 'create transfer',
-            
+            'view coa',
+            'view ledger',
+            'view reports',
+            'create voucher',
+            'edit voucher',
+            'delete voucher',
+            'create transfer',
+            'edit transfer',
+            'delete transfer',
+            'manage accounting',
+            'view expenses',
+            'create expenses',
+            'edit expenses',
+            'delete expenses',
+            'view executive dashboard',
+
             // HR
-            'view employees', 'manage employees', 'manage departments', 'manage attendance', 'manage payroll',
-            
+            'view employees',
+            'manage employees',
+            'manage departments',
+            'manage attendance',
+            'manage payroll',
+
             // MRP
-            'view boms', 'manage boms', 'view production', 'manage production',
-            
+            'view boms',
+            'manage boms',
+            'view production',
+            'manage production',
+
+            // Fixed Assets
+            'view fixed assets',
+            'create fixed assets',
+            'edit fixed assets',
+            'delete fixed assets',
+
+            // Recurring Invoices
+            'view recurring invoices',
+            'create recurring invoices',
+            'edit recurring invoices',
+            'delete recurring invoices',
+
             // Settings
             'manage settings'
         ];
+
+        // Add missing permissions that are used in controllers but not in the main seeder
+        $additionalPermissions = [
+            'edit users', // Used in UserController
+        ];
+
+        $permissions = array_merge($permissions, $additionalPermissions);
 
         foreach ($permissions as $permission) {
             Permission::updateOrCreate(['name' => $permission, 'guard_name' => 'web']);
@@ -78,12 +165,21 @@ class RolesAndPermissionsSeeder extends Seeder
 
         $role2 = Role::firstOrCreate(['name' => 'accountant', 'tenant_id' => $tenant->id, 'guard_name' => 'web']);
         $role2->syncPermissions([
-            'view coa', 'view ledger', 'view reports', 'create voucher', 'view sales', 'view purchases'
+            'view coa',
+            'view ledger',
+            'view reports',
+            'create voucher',
+            'view sales',
+            'view purchases'
         ]);
 
         $role3 = Role::firstOrCreate(['name' => 'salesman', 'tenant_id' => $tenant->id, 'guard_name' => 'web']);
         $role3->syncPermissions([
-            'view sales', 'create sale', 'manage pos', 'view inventory', 'manage customers'
+            'view sales',
+            'create sale',
+            'manage pos',
+            'view inventory',
+            'manage customers'
         ]);
 
         // 6. Create default Tenant users and assign their Tenant and Roles (At the end)

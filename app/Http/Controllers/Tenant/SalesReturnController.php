@@ -9,16 +9,22 @@ use App\Models\Customer;
 use App\Models\Warehouse;
 use App\Models\Product;
 use App\Models\SalesInvoice;
+use Illuminate\Http\Request;
+use App\Services\SalesService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
+use Illuminate\Support\Facades\DB;
 
 class SalesReturnController extends Controller implements HasMiddleware
 {
     public static function middleware(): array
     {
         return [
-            new Middleware('permission:view sales returns'),
+            new Middleware('permission:view sales returns', only: ['index', 'show']),
+            new Middleware('permission:create sales returns', only: ['create', 'store']),
+            new Middleware('permission:edit sales returns', only: ['edit', 'update']),
+            new Middleware('permission:delete sales returns', only: ['destroy']),
         ];
     }
     protected SalesService $salesService;
@@ -43,7 +49,7 @@ class SalesReturnController extends Controller implements HasMiddleware
         $customers = Customer::where('status', 1)->get();
         $warehouses = Warehouse::where('status', 1)->get();
         $products = Product::where('status', 1)->get();
-        
+
         $original_invoice = null;
         if ($request->filled('invoice_id')) {
             $original_invoice = SalesInvoice::with('items')->find($request->invoice_id);
@@ -54,7 +60,7 @@ class SalesReturnController extends Controller implements HasMiddleware
 
     public function store(Request $request)
     {
-        if(!$request->ajax()) abort(403);
+        if (!$request->ajax()) abort(403);
 
         $validated = $request->validate([
             'customer_id' => 'required|exists:customers,id',

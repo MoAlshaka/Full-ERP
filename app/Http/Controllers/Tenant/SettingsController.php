@@ -14,7 +14,7 @@ class SettingsController extends Controller implements HasMiddleware
     public static function middleware(): array
     {
         return [
-            new Middleware('permission:manage settings'),
+            new Middleware('permission:manage settings', only: ['index', 'update']),
         ];
     }
 
@@ -27,7 +27,7 @@ class SettingsController extends Controller implements HasMiddleware
             'company_address' => TenantSetting::get('company_address', ''),
             'currency' => TenantSetting::get('currency', 'EGP'),
         ];
-        
+
         return view('tenant.settings.index', compact('settings'));
     }
 

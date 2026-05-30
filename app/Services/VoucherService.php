@@ -46,6 +46,16 @@ class VoucherService
             // 3. Record Accounting Entry
             $this->recordAccountingEntry($voucher);
 
+            // 4. Notify Tenant about the new voucher
+            $typeName = $voucher->type == 'receipt' ? ___('Receipt Voucher') : ___('Payment Voucher');
+            notifyTenant(
+                $voucher->tenant_id,
+                $typeName . ___(' Processed'),
+                $typeName . ' #' . $voucher->voucher_no . ___(' for amount ') . $voucher->amount . ___(' has been recorded.'),
+                route('tenant.vouchers.index'),
+                $voucher->type == 'receipt' ? 'success' : 'info'
+            );
+
             return $voucher;
         });
     }

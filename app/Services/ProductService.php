@@ -39,4 +39,26 @@ class ProductService
 
         return Product::create($data);
     }
+    /**
+     * Get products that are below or equal to their reorder level.
+     *
+     * @param int|null $limit
+     * @return \Illuminate\Database\Eloquent\Collection
+     */
+    public function getLowStockProducts($limit = null)
+    {
+        // Using a subquery in whereRaw to compare stock with reorder_level safely
+        $query = Product::where('status', 1)
+            ->where(function($q) {
+                $q->whereRaw('(SELECT SUM(quantity) FROM inventories WHERE inventories.product_id = products.id) <= products.reorder_level')
+                  ->orWhereRaw('(SELECT SUM(quantity) FROM inventories WHERE inventories.product_id = products.id) IS NULL');
+            })
+            ->withSum('inventories as total_stock', 'quantity'); // Still load the sum for display
+
+        if ($limit) {
+            return $query->limit($limit)->get();
+        }
+
+        return $query->get();
+    }
 }

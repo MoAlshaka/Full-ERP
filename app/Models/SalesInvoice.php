@@ -24,6 +24,11 @@ class SalesInvoice extends Model
 
     public function items()
     {
-        return $this->hasMany(SalesInvoiceItem::class);
+        return $this->hasMany(SalesInvoiceItem::class, 'invoice_id');
+    }
+
+    public function delegate()
+    {
+        return $this->belongsTo(Delegate::class);
     }
 }
