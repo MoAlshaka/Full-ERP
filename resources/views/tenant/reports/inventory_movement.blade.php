@@ -50,6 +50,12 @@
                             <button type="button" onclick="window.print()" class="btn btn-light" style="border-radius: 50rem; border: 1px solid var(--glass-border);">
                                 <i class="fas fa-print"></i>
                             </button>
+                            <a href="{{ route('tenant.reports.inventory-movement.export-pdf', request()->query()) }}" class="btn btn-danger" style="border-radius: 50rem; border: 1px solid var(--glass-border);">
+                                <i class="fas fa-file-pdf"></i>
+                            </a>
+                            <a href="{{ route('tenant.reports.inventory-movement.export-excel', request()->query()) }}" class="btn btn-success" style="border-radius: 50rem; border: 1px solid var(--glass-border);">
+                                <i class="fas fa-file-excel"></i>
+                            </a>
                             @endif
                         </div>
                     </div>

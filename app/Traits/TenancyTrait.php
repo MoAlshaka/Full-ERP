@@ -2,28 +2,28 @@
 
 namespace App\Traits;
 
+use App\Support\TenantContext;
 use Illuminate\Database\Eloquent\Builder;
 
 trait TenancyTrait
 {
-    /**
-     * Boot the tenancy trait for a model.
-     *
-     * @return void
-     */
-    protected static function bootTenancyTrait()
+    protected static function bootTenancyTrait(): void
     {
-        // Add global scope to filter by tenant_id
-        if (auth()->check() && auth()->user()->tenant_id) {
-            static::addGlobalScope('tenant', function (Builder $builder) {
-                $builder->where('tenant_id', auth()->user()->tenant_id);
-            });
-        }
+        static::addGlobalScope('tenant', function (Builder $builder) {
+            $tenantId = TenantContext::optional();
 
-        // Automatically set tenant_id when creating a record
+            if ($tenantId) {
+                $builder->where($builder->getModel()->getTable() . '.tenant_id', $tenantId);
+            }
+        });
+
         static::creating(function ($model) {
-            if (empty($model->tenant_id) && auth()->check() && auth()->user()->tenant_id) {
-                $model->tenant_id = auth()->user()->tenant_id;
+            if (empty($model->tenant_id)) {
+                $tenantId = TenantContext::optional();
+
+                if ($tenantId) {
+                    $model->tenant_id = $tenantId;
+                }
             }
         });
     }

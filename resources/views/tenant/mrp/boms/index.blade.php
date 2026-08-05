@@ -32,14 +32,9 @@
                         @forelse($boms as $bom)
                         <tr>
                             <td class="font-weight-bold">{{ $bom->product->name }}</td>
-                            <td><span class="badge badge-light px-2">{{ $bom->items->count() }} {{ ___('items') }}</span></td>
+                            <td><span class="badge badge-light px-2">{{ $bom->items_count ?? $bom->items->count() }} {{ ___('items') }}</span></td>
                             <td>
-                                @php 
-                                    $cost = $bom->items->sum(function($i){ 
-                                        return ($i->quantity / (1 - ($i->waste_percentage/100))) * $i->product->purchase_price; 
-                                    });
-                                @endphp
-                                <span class="text-primary font-weight-bold">{{ number_format($cost, 3) }}</span>
+                                <span class="text-primary font-weight-bold">{{ number_format($bom->estimated_cost, 3) }}</span>
                             </td>
                             <td class="text-right">
                                 <div class="btn-group">
@@ -54,6 +49,9 @@
                         @endforelse
                     </tbody>
                 </table>
+                <div class="p-3 d-flex justify-content-center">
+                    {{ $boms->links('pagination::bootstrap-4') }}
+                </div>
             </div>
         </div>
     </div>

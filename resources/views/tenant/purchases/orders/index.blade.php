@@ -62,6 +62,7 @@
                                             <i class="fas fa-eye"></i>
                                         </a>
                                         @if($order->status === 'pending')
+                                        @can('manage purchase orders')
                                         <form action="{{ route('tenant.purchase-orders.destroy', $order->id) }}" method="POST" class="d-inline ml-1">
                                             @csrf
                                             @method('DELETE')
@@ -69,6 +70,7 @@
                                                 <i class="fas fa-trash"></i>
                                             </button>
                                         </form>
+                                        @endcan
                                         @endif
                                     </div>
                                 </td>

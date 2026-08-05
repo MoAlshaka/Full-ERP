@@ -53,12 +53,14 @@
                                 </td>
                                 <td class="text-right">
                                     @if($order->status == 'pending')
+                                        @can('manage production')
                                         <form action="{{ route('tenant.mrp.production.complete', $order->id) }}" method="POST" style="display:inline-block">
                                             @csrf
                                             <button type="submit" class="btn btn-sm btn-primary px-3 shadow-sm">
                                                 <i class="fas fa-check-circle mr-1"></i> {{ ___('Complete & Post') }}
                                             </button>
                                         </form>
+                                        @endcan
                                     @endif
                                 </td>
                             </tr>
@@ -69,6 +71,9 @@
                             @endforelse
                         </tbody>
                     </table>
+                </div>
+                <div class="p-3 d-flex justify-content-center">
+                    {{ $orders->links('pagination::bootstrap-4') }}
                 </div>
             </div>
         </div>

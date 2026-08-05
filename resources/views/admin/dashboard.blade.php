@@ -28,15 +28,6 @@
 
     <!-- Stats Grid -->
     <div class="row">
-        @php
-            $stats = [
-                ['label' => 'Total Tenants', 'value' => \App\Models\Tenant::count(), 'icon' => 'fas fa-building', 'color' => 'primary', 'trend' => '+12%'],
-                ['label' => 'Total Users', 'value' => \App\Models\User::count(), 'icon' => 'fas fa-users', 'color' => 'success', 'trend' => '+5%'],
-                ['label' => 'Active Plans', 'value' => \App\Models\Tenant::where('status', 'active')->count(), 'icon' => 'fas fa-gem', 'color' => 'purple', 'trend' => 'Stable'],
-                ['label' => 'Platform Revenue', 'value' => '$12,450', 'icon' => 'fas fa-wallet', 'color' => 'info', 'trend' => '+18%'],
-            ];
-        @endphp
-
         @foreach($stats as $stat)
         <div class="col-lg-3 col-6 mb-4">
             <div class="card card-modern h-100 border-0 shadow-sm">
@@ -75,7 +66,7 @@
                                 </tr>
                             </thead>
                             <tbody>
-                                @foreach(\App\Models\Tenant::latest()->take(5)->get() as $tenant)
+                                @foreach($recentTenants as $tenant)
                                 <tr>
                                     <td class="px-4 py-3 border-0">
                                         <div class="d-flex align-items-center">
@@ -86,7 +77,14 @@
                                         </div>
                                     </td>
                                     <td class="px-4 py-3 border-0">
-                                        <span class="badge badge-soft-primary px-2 py-1 rounded-pill small">{{ ucfirst($tenant->plan) }}</span>
+                                        @if($tenant->plan)
+                                            <span class="badge badge-soft-primary px-2 py-1 rounded-pill small">
+                                                <i class="fas fa-gem mr-1"></i> {{ $tenant->plan->name }}
+                                            </span>
+                                            <div class="small text-muted">{{ $tenant->plan->duration_in_months }} {{ ___('months') }}</div>
+                                        @else
+                                            <span class="badge badge-secondary px-2 py-1 rounded-pill small">{{ ___('No Plan') }}</span>
+                                        @endif
                                     </td>
                                     <td class="px-4 py-3 border-0 text-right text-muted small">
                                         {{ $tenant->created_at->diffForHumans() }}

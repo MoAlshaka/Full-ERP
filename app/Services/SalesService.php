@@ -2,21 +2,197 @@
 
 namespace App\Services;
 
+use App\Models\Product;
 use App\Models\SalesInvoice;
 use App\Models\SalesInvoiceItem;
+use App\Models\SalesReturn;
+use App\Models\SalesReturnItem;
 use App\Models\Customer;
-use App\Models\Product;
+use App\Models\Unit;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 class SalesService
 {
     protected InventoryService $inventoryService;
     protected AccountingService $accountingService;
+    protected DocumentNumberService $documentNumberService;
+    protected PeriodLockService $periodLockService;
 
-    public function __construct(InventoryService $inventoryService, AccountingService $accountingService)
-    {
+    public function __construct(
+        InventoryService $inventoryService,
+        AccountingService $accountingService,
+        DocumentNumberService $documentNumberService,
+        PeriodLockService $periodLockService
+    ) {
         $this->inventoryService = $inventoryService;
         $this->accountingService = $accountingService;
+        $this->documentNumberService = $documentNumberService;
+        $this->periodLockService = $periodLockService;
+    }
+
+    /**
+     * Calculate invoice totals from line items.
+     */
+    public function calculateInvoiceTotals(array $items, float $discountAmount = 0, float $taxAmount = 0, float $paidAmount = 0, string $quantityKey = 'quantity', string $priceKey = 'unit_price'): array
+    {
+        $subtotal = collect($items)->sum(fn ($item) => ($item[$quantityKey] ?? 0) * ($item[$priceKey] ?? 0));
+        $totalAmount = $subtotal - $discountAmount + $taxAmount;
+        $dueAmount = max(0, $totalAmount - $paidAmount);
+
+        return [
+            'subtotal' => $subtotal,
+            'total_amount' => $totalAmount,
+            'due_amount' => $dueAmount,
+            'payment_status' => $dueAmount <= 0 ? 'paid' : ($paidAmount > 0 ? 'partial' : 'unpaid'),
+        ];
+    }
+
+    /**
+     * Calculate cost price adjusted for unit conversion.
+     */
+    public function calculateLineCostPrice(Product $product, ?int $unitId): float
+    {
+        $costPrice = (float) $product->cost_price;
+
+        if (!$unitId) {
+            return $costPrice;
+        }
+
+        $unit = Unit::find($unitId);
+
+        if (!$unit || !$unit->base_unit_id) {
+            return $costPrice;
+        }
+
+        if ($unit->operator === '*') {
+            return $costPrice * $unit->operator_value;
+        }
+
+        if ($unit->operator === '/') {
+            return $unit->operator_value != 0 ? $costPrice / $unit->operator_value : $costPrice;
+        }
+
+        return $costPrice;
+    }
+
+    /**
+     * Create a draft sales invoice with line items.
+     */
+    public function createDraftInvoice(array $data, int $tenantId): SalesInvoice
+    {
+        $totals = $this->calculateInvoiceTotals(
+            $data['items'],
+            (float) ($data['discount_amount'] ?? 0),
+            (float) ($data['tax_amount'] ?? 0),
+            (float) ($data['paid_amount'] ?? 0)
+        );
+
+        $productIds = collect($data['items'])->pluck('product_id')->unique()->all();
+        $products = Product::whereIn('id', $productIds)->get()->keyBy('id');
+
+        return DB::transaction(function () use ($data, $tenantId, $totals, $products) {
+            $invoice = SalesInvoice::create([
+                'tenant_id' => $tenantId,
+                'customer_id' => $data['customer_id'],
+                'delegate_id' => $data['delegate_id'] ?? null,
+                'warehouse_id' => $data['warehouse_id'],
+                'quotation_id' => $data['quotation_id'] ?? null,
+                'date' => $data['date'] ?? now()->format('Y-m-d'),
+                'invoice_no' => $data['invoice_no'] ?? $this->documentNumberService->nextSalesInvoice($tenantId),
+                'status' => 'draft',
+                'payment_status' => $totals['payment_status'],
+                'payment_method' => $data['payment_method'],
+                'total_amount' => $totals['total_amount'],
+                'tax_amount' => $data['tax_amount'] ?? 0,
+                'discount_amount' => $data['discount_amount'] ?? 0,
+                'paid_amount' => $data['paid_amount'] ?? 0,
+                'due_amount' => $totals['due_amount'],
+                'notes' => $data['notes'] ?? null,
+            ]);
+
+            foreach ($data['items'] as $item) {
+                $product = $products->get($item['product_id']);
+
+                SalesInvoiceItem::create([
+                    'sales_invoice_id' => $invoice->id,
+                    'product_id' => $item['product_id'],
+                    'unit_id' => $item['unit_id'] ?? $product?->unit_id,
+                    'quantity' => $item['quantity'],
+                    'unit_price' => $item['unit_price'],
+                    'cost_price' => $this->calculateLineCostPrice($product, $item['unit_id'] ?? null),
+                    'subtotal' => $item['quantity'] * $item['unit_price'],
+                ]);
+            }
+
+            return $invoice->load(['items.product', 'customer']);
+        });
+    }
+
+    /**
+     * Create and complete a POS sale.
+     */
+    public function createPosSale(array $data, int $tenantId): SalesInvoice
+    {
+        $items = collect($data['items'])->map(fn ($item) => [
+            'product_id' => $item['id'],
+            'quantity' => $item['qty'],
+            'unit_price' => $item['price'],
+        ])->all();
+
+        $invoice = $this->createDraftInvoice([
+            'customer_id' => $data['customer_id'],
+            'warehouse_id' => $data['warehouse_id'],
+            'payment_method' => $data['payment_method'],
+            'discount_amount' => $data['discount_amount'] ?? 0,
+            'tax_amount' => $data['tax_amount'] ?? 0,
+            'paid_amount' => $data['paid_amount'] ?? 0,
+            'invoice_no' => $this->documentNumberService->nextPosInvoice($tenantId),
+            'items' => $items,
+        ], $tenantId);
+
+        $this->completeInvoice($invoice);
+
+        return $invoice->fresh(['items.product', 'customer']);
+    }
+
+    /**
+     * Create and immediately process a sales return.
+     */
+    public function createAndProcessReturn(array $data, int $tenantId): SalesReturn
+    {
+        $subtotal = collect($data['items'])->sum(fn ($item) => $item['quantity'] * $item['unit_price']);
+        $totalAmount = $subtotal - ($data['discount_amount'] ?? 0) + ($data['tax_amount'] ?? 0);
+
+        return DB::transaction(function () use ($data, $tenantId, $totalAmount) {
+            $return = SalesReturn::create([
+                'tenant_id' => $tenantId,
+                'customer_id' => $data['customer_id'],
+                'warehouse_id' => $data['warehouse_id'],
+                'original_invoice_id' => $data['original_invoice_id'] ?? null,
+                'date' => $data['date'],
+                'return_no' => $data['return_no'] ?? $this->documentNumberService->nextSalesReturn($tenantId),
+                'total_amount' => $totalAmount,
+                'tax_amount' => $data['tax_amount'] ?? 0,
+                'discount_amount' => $data['discount_amount'] ?? 0,
+                'notes' => $data['notes'] ?? null,
+                'status' => 'draft',
+            ]);
+
+            foreach ($data['items'] as $item) {
+                SalesReturnItem::create([
+                    'sales_return_id' => $return->id,
+                    'product_id' => $item['product_id'],
+                    'quantity' => $item['quantity'],
+                    'unit_price' => $item['unit_price'],
+                    'subtotal' => $item['quantity'] * $item['unit_price'],
+                ]);
+            }
+
+            $this->processReturn($return);
+
+            return $return->fresh(['items.product', 'customer']);
+        });
     }
 
     /**
@@ -26,6 +202,24 @@ class SalesService
     {
         if ($invoice->status === 'completed') {
             return;
+        }
+
+        if ($invoice->status === 'voided') {
+            throw new \RuntimeException(___('Cannot complete a voided invoice.'));
+        }
+
+        $this->periodLockService->assertOpen($invoice->date);
+
+        // Credit limit enforcement
+        if ($invoice->due_amount > 0 && $invoice->customer_id) {
+            $customer = Customer::find($invoice->customer_id);
+            $limit = (float) ($customer->credit_limit ?? 0);
+            if ($limit > 0 && (($customer->current_balance + $invoice->due_amount) > $limit)) {
+                throw new \RuntimeException(
+                    ___('Customer credit limit exceeded. Limit:') . ' ' . number_format($limit, 2)
+                    . ' / ' . ___('Balance:') . ' ' . number_format($customer->current_balance, 2)
+                );
+            }
         }
 
         // 1. Pre-validation: Check stock availability
@@ -91,23 +285,87 @@ class SalesService
     }
 
     /**
+     * Void a completed sales invoice: restore stock, reverse GL, adjust customer balance.
+     */
+    public function voidInvoice(SalesInvoice $invoice): void
+    {
+        if ($invoice->status !== 'completed') {
+            throw new \RuntimeException(___('Only completed invoices can be voided.'));
+        }
+
+        if ($invoice->returns()->exists()) {
+            throw new \RuntimeException(___('Cannot void an invoice that has returns.'));
+        }
+
+        $this->periodLockService->assertOpen($invoice->date);
+
+        $invoice->loadMissing(['items', 'customer']);
+
+        DB::transaction(function () use ($invoice) {
+            foreach ($invoice->items as $item) {
+                $this->inventoryService->adjustStock(
+                    $item->product_id,
+                    $invoice->warehouse_id,
+                    $item->quantity,
+                    'sales',
+                    ___('Void Sales Invoice #') . $invoice->invoice_no,
+                    $invoice->id,
+                    $item->unit_id
+                );
+            }
+
+            if ($invoice->due_amount > 0) {
+                Customer::where('id', $invoice->customer_id)->decrement('current_balance', $invoice->due_amount);
+            }
+
+            $this->accountingService->reverseEntriesByReference(
+                [$invoice->invoice_no, 'COGS-' . $invoice->invoice_no],
+                $invoice->date,
+                ___('Void Sales Invoice #') . $invoice->invoice_no
+            );
+
+            $invoice->update(['status' => 'voided']);
+        });
+    }
+
+    /**
      * Record the accounting impact of a sale (Revenue and COGS).
      */
     protected function recordSalesAccountingEntry(SalesInvoice $invoice)
     {
         $items = [];
         $totalCost = $invoice->items->sum(fn($i) => $i->cost_price * $i->quantity);
+        $taxAmount = (float) $invoice->tax_amount;
+        $netRevenue = (float) $invoice->total_amount - $taxAmount;
 
         // --- 1. Revenue & Payment Part ---
         
-        // Credit: Sales Revenue (4100)
+        // Credit: Sales Revenue (4100) — net of VAT
         $revenueAcc = $this->accountingService->getAccountByCode('4100');
         $items[] = [
             'account_id' => $revenueAcc->id,
             'debit' => 0,
-            'credit' => $invoice->total_amount,
+            'credit' => $netRevenue,
             'description' => ___('Sales Revenue from Invoice #') . $invoice->invoice_no
         ];
+
+        // Credit: VAT Payable (2102)
+        if ($taxAmount > 0) {
+            \Database\Seeders\StandardCOASeeder::ensureVatAccountsForTenant($invoice->tenant_id);
+            cache()->forget("account_{$invoice->tenant_id}_2102");
+            $vatPayable = $this->accountingService->getAccountByCode('2102');
+            if ($vatPayable) {
+                $items[] = [
+                    'account_id' => $vatPayable->id,
+                    'debit' => 0,
+                    'credit' => $taxAmount,
+                    'description' => ___('VAT on Sale #') . $invoice->invoice_no
+                ];
+            } else {
+                // Fallback for tenants without VAT account yet
+                $items[0]['credit'] = $invoice->total_amount;
+            }
+        }
 
         // Debit portion: Cash (1101) if paid
         if ($invoice->paid_amount > 0) {
@@ -140,9 +398,11 @@ class SalesService
         );
 
         // --- 2. COGS & Inventory Part ---
-        
+        if ($totalCost <= 0) {
+            return;
+        }
+
         $cogsItems = [];
-        // Debit: COGS (5100)
         $cogsAcc = $this->accountingService->getAccountByCode('5100');
         $cogsItems[] = [
             'account_id' => $cogsAcc->id,
@@ -151,7 +411,6 @@ class SalesService
             'description' => ___('Cost of Goods Sold for Sale #') . $invoice->invoice_no
         ];
 
-        // Credit: Inventory (1104)
         $invAcc = $this->accountingService->getAccountByCode('1104');
         $cogsItems[] = [
             'account_id' => $invAcc->id,
@@ -174,6 +433,8 @@ class SalesService
      */
     public function processReturn(\App\Models\SalesReturn $return)
     {
+        $this->periodLockService->assertOpen($return->date);
+
         DB::transaction(function () use ($return) {
             // 1. Restore Inventory for each item
             foreach ($return->items as $item) {
@@ -201,16 +462,36 @@ class SalesService
 
     protected function recordReturnAccountingEntry(\App\Models\SalesReturn $return)
     {
+        $return->loadMissing(['items', 'originalInvoice.items']);
+
+        $netRevenue = (float) $return->total_amount - (float) $return->tax_amount;
+        $taxAmount = (float) $return->tax_amount;
+
         $items = [];
-        
-        // Debit: Sales Revenue (4100) - reversing revenue
+
+        // Debit: Sales Revenue (4100) - reversing net revenue
         $revAcc = $this->accountingService->getAccountByCode('4100');
         $items[] = [
             'account_id' => $revAcc->id,
-            'debit' => $return->total_amount,
+            'debit' => $netRevenue > 0 ? $netRevenue : $return->total_amount,
             'credit' => 0,
             'description' => ___('Reverse revenue for Return #') . $return->return_no
         ];
+
+        if ($taxAmount > 0) {
+            $vatPayable = $this->accountingService->getAccountByCode('2102');
+            if ($vatPayable) {
+                $items[] = [
+                    'account_id' => $vatPayable->id,
+                    'debit' => $taxAmount,
+                    'credit' => 0,
+                    'description' => ___('Reverse VAT for Return #') . $return->return_no
+                ];
+            } else {
+                // Fallback: fold tax into revenue debit already posted as total
+                $items[0]['debit'] = $return->total_amount;
+            }
+        }
 
         // Credit: AR (1103) - decreasing balance
         $arAcc = $this->accountingService->getAccountByCode('1103');
@@ -228,5 +509,59 @@ class SalesService
             $return->return_no,
             'auto'
         );
+
+        // Reverse COGS
+        $totalCost = $this->resolveReturnCost($return);
+
+        if ($totalCost > 0) {
+            $cogsItems = [];
+            $invAcc = $this->accountingService->getAccountByCode('1104');
+            $cogsAcc = $this->accountingService->getAccountByCode('5100');
+
+            $cogsItems[] = [
+                'account_id' => $invAcc->id,
+                'debit' => $totalCost,
+                'credit' => 0,
+                'description' => ___('Restore inventory for Return #') . $return->return_no
+            ];
+            $cogsItems[] = [
+                'account_id' => $cogsAcc->id,
+                'debit' => 0,
+                'credit' => $totalCost,
+                'description' => ___('Reverse COGS for Return #') . $return->return_no
+            ];
+
+            $this->accountingService->createEntry(
+                $return->date,
+                ___('COGS reversal for Return #') . $return->return_no,
+                $cogsItems,
+                'COGS-' . $return->return_no,
+                'auto'
+            );
+        }
+    }
+
+    /**
+     * Resolve return cost from original invoice lines when possible.
+     */
+    protected function resolveReturnCost(\App\Models\SalesReturn $return): float
+    {
+        $totalCost = 0.0;
+        $originalItems = $return->originalInvoice?->items?->keyBy('product_id');
+
+        foreach ($return->items as $item) {
+            $unitCost = null;
+
+            if ($originalItems && $originalItems->has($item->product_id)) {
+                $unitCost = (float) $originalItems->get($item->product_id)->cost_price;
+            } else {
+                $product = Product::find($item->product_id);
+                $unitCost = $product ? $this->calculateLineCostPrice($product, $item->unit_id ?? null) : 0;
+            }
+
+            $totalCost += $unitCost * (float) $item->quantity;
+        }
+
+        return $totalCost;
     }
 }

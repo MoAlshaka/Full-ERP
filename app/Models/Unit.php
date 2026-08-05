@@ -2,22 +2,16 @@
 
 namespace App\Models;
 
+use App\Traits\Auditable;
+use App\Traits\TenancyTrait;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
 class Unit extends Model
 {
-    use HasFactory;
+    use HasFactory, TenancyTrait, Auditable;
 
-    protected $fillable = [
-        'tenant_id',
-        'name',
-        'short_name',
-        'base_unit_id',
-        'operator',
-        'operator_value',
-        'status',
-    ];
+    protected $guarded = ['id'];
 
     public function tenant()
     {

@@ -83,6 +83,9 @@
                         </tbody>
                     </table>
                 </div>
+                <div class="p-3 d-flex justify-content-center">
+                    {{ $assets->links('pagination::bootstrap-4') }}
+                </div>
             </div>
         </div>
     </div>

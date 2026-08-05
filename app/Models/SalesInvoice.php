@@ -24,11 +24,26 @@ class SalesInvoice extends Model
 
     public function items()
     {
-        return $this->hasMany(SalesInvoiceItem::class, 'invoice_id');
+        return $this->hasMany(SalesInvoiceItem::class, 'sales_invoice_id');
     }
 
     public function delegate()
     {
         return $this->belongsTo(Delegate::class);
+    }
+
+    public function recurringInvoice()
+    {
+        return $this->belongsTo(RecurringInvoice::class);
+    }
+
+    public function quotation()
+    {
+        return $this->belongsTo(Quotation::class);
+    }
+
+    public function returns()
+    {
+        return $this->hasMany(SalesReturn::class, 'original_invoice_id');
     }
 }

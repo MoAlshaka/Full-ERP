@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Tenant;
 
 use App\Http\Controllers\Controller;
 use App\Models\Delegate;
+use App\Support\TenantContext;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
@@ -38,13 +39,10 @@ class DelegateController extends Controller implements HasMiddleware
             'phone' => 'nullable|string|max:20',
             'commission_type' => 'required|in:percentage,fixed',
             'commission_value' => 'required|numeric|min:0',
-            'status' => 'boolean'
         ]);
 
-        $tenantId = auth('admin')->check() ? auth('admin')->user()->tenant_id : auth()->user()->tenant_id;
-
         Delegate::create([
-            'tenant_id' => $tenantId,
+            'tenant_id' => TenantContext::id(),
             'name' => $request->name,
             'phone' => $request->phone,
             'commission_type' => $request->commission_type,
@@ -67,7 +65,6 @@ class DelegateController extends Controller implements HasMiddleware
             'phone' => 'nullable|string|max:20',
             'commission_type' => 'required|in:percentage,fixed',
             'commission_value' => 'required|numeric|min:0',
-            'status' => 'boolean'
         ]);
 
         $delegate->update([

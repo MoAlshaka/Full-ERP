@@ -11,14 +11,7 @@ class Delegate extends Model
 {
     use HasFactory, TenancyTrait, Auditable;
 
-    protected $fillable = [
-        'tenant_id',
-        'name',
-        'phone',
-        'commission_type',
-        'commission_value',
-        'status',
-    ];
+    protected $guarded = ['id'];
 
     public function tenant()
     {

@@ -4,9 +4,12 @@ namespace App\Http\Controllers\Tenant;
 
 use App\Http\Controllers\Controller;
 use App\Models\CostCenter;
+use App\Rules\BelongsToTenant;
+use App\Support\TenantContext;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
+use Illuminate\Validation\Rule;
 
 class CostCenterController extends Controller implements HasMiddleware
 {
@@ -22,26 +25,32 @@ class CostCenterController extends Controller implements HasMiddleware
     {
         $costCenters = CostCenter::with('parent')->latest()->paginate(15);
         $parents = CostCenter::whereNull('parent_id')->get();
+
         return view('tenant.cost_centers.index', compact('costCenters', 'parents'));
     }
 
     public function create()
     {
         $parents = CostCenter::all();
+
         return view('tenant.cost_centers.create', compact('parents'));
     }
 
     public function store(Request $request)
     {
+        $tenantId = TenantContext::id();
+
         $request->validate([
             'name' => 'required|string|max:255',
-            'code' => 'nullable|string|max:50|unique:cost_centers,code',
-            'parent_id' => 'nullable|exists:cost_centers,id',
+            'code' => [
+                'nullable',
+                'string',
+                'max:50',
+                Rule::unique('cost_centers', 'code')->where(fn ($query) => $query->where('tenant_id', $tenantId)),
+            ],
+            'parent_id' => ['nullable', new BelongsToTenant('cost_centers')],
             'description' => 'nullable|string',
-            'status' => 'boolean'
         ]);
-
-        $tenantId = auth('admin')->check() ? auth('admin')->user()->tenant_id : auth()->user()->tenant_id;
 
         CostCenter::create([
             'tenant_id' => $tenantId,
@@ -58,20 +67,28 @@ class CostCenterController extends Controller implements HasMiddleware
     public function edit(CostCenter $cost_center)
     {
         $parents = CostCenter::where('id', '!=', $cost_center->id)->get();
+
         return view('tenant.cost_centers.edit', compact('cost_center', 'parents'));
     }
 
     public function update(Request $request, CostCenter $cost_center)
     {
+        $tenantId = TenantContext::id();
+
         $request->validate([
             'name' => 'required|string|max:255',
-            'code' => 'nullable|string|max:50|unique:cost_centers,code,' . $cost_center->id,
-            'parent_id' => 'nullable|exists:cost_centers,id',
+            'code' => [
+                'nullable',
+                'string',
+                'max:50',
+                Rule::unique('cost_centers', 'code')
+                    ->where(fn ($query) => $query->where('tenant_id', $tenantId))
+                    ->ignore($cost_center->id),
+            ],
+            'parent_id' => ['nullable', new BelongsToTenant('cost_centers')],
             'description' => 'nullable|string',
-            'status' => 'boolean'
         ]);
 
-        // Prevent self-parenting
         if ($request->parent_id == $cost_center->id) {
             return back()->with('error', ___('A cost center cannot be its own parent.'));
         }
@@ -98,12 +115,14 @@ class CostCenterController extends Controller implements HasMiddleware
         }
 
         $cost_center->delete();
+
         return redirect()->route('tenant.cost-centers.index')->with('success', ___('Cost Center deleted successfully.'));
     }
 
     public function toggleStatus(CostCenter $cost_center)
     {
         $cost_center->update(['status' => !$cost_center->status]);
+
         return back()->with('success', ___('Status updated successfully.'));
     }
 }

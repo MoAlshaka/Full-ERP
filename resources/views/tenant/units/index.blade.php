@@ -56,18 +56,20 @@
                                     </div>
                                 </td>
                                 <td class="text-right">
-                                    <form action="{{ route('tenant.units.destroy', $unit->id) }}" method="POST" style="display:inline;" onsubmit="return confirm('{{ ___('Are you sure?') }}');">
-                                        @csrf
-                                        @method('DELETE')
-                                        <div class="btn-group">
-                                            <a href="{{ route('tenant.units.edit', $unit->id) }}" class="btn btn-circle btn-circle-info mx-1" title="{{ ___('Edit') }}">
-                                                <i class="fas fa-edit"></i>
-                                            </a>
+                                    <div class="btn-group">
+                                        @can('manage units')
+                                        <a href="{{ route('tenant.units.edit', $unit->id) }}" class="btn btn-circle btn-circle-info mx-1" title="{{ ___('Edit') }}">
+                                            <i class="fas fa-edit"></i>
+                                        </a>
+                                        <form action="{{ route('tenant.units.destroy', $unit->id) }}" method="POST" style="display:inline;" onsubmit="return confirm('{{ ___('Are you sure?') }}');">
+                                            @csrf
+                                            @method('DELETE')
                                             <button type="submit" class="btn btn-circle btn-circle-danger mx-1" title="{{ ___('Delete') }}">
                                                 <i class="fas fa-trash-alt"></i>
                                             </button>
-                                        </div>
-                                    </form>
+                                        </form>
+                                        @endcan
+                                    </div>
                                 </td>
                             </tr>
                             @empty

@@ -118,8 +118,8 @@
             </div>
             
             @if($expenses->hasPages())
-            <div class="card-footer bg-white">
-                {{ $expenses->links() }}
+            <div class="card-footer bg-white border-top-0 d-flex justify-content-center">
+                {{ $expenses->links('pagination::bootstrap-4') }}
             </div>
             @endif
         </div>

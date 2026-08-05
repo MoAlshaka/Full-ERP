@@ -9,17 +9,7 @@ class PurchaseReturnItem extends Model
 {
     use HasFactory;
 
-    protected $fillable = [
-        'purchase_return_id',
-        'product_id',
-        'unit_id',
-        'quantity',
-        'unit_price',
-        'subtotal',
-        'tax_amount',
-        'discount_amount',
-        'total',
-    ];
+    protected $guarded = ['id'];
 
     public function purchaseReturn()
     {

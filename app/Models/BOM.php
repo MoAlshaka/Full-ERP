@@ -22,4 +22,17 @@ class BOM extends Model
     {
         return $this->hasMany(BOMItem::class, 'bom_id');
     }
+
+    /**
+     * Estimated production cost based on component quantities and product cost prices.
+     */
+    public function getEstimatedCostAttribute(): float
+    {
+        return (float) $this->items->sum(function ($item) {
+            $wasteFactor = 1 - (($item->waste_percentage ?? 0) / 100);
+            $quantity = $wasteFactor > 0 ? $item->quantity / $wasteFactor : $item->quantity;
+
+            return $quantity * ($item->product?->cost_price ?? 0);
+        });
+    }
 }

@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Tenant;
 
 use App\Http\Controllers\Controller;
 use App\Models\Unit;
+use App\Rules\BelongsToTenant;
+use App\Support\TenantContext;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
@@ -21,30 +23,30 @@ class UnitController extends Controller implements HasMiddleware
     public function index()
     {
         $units = Unit::with('baseUnit')->latest()->paginate(15);
+
         return view('tenant.units.index', compact('units'));
     }
 
     public function create()
     {
         $baseUnits = Unit::whereNull('base_unit_id')->where('status', 1)->get();
+
         return view('tenant.units.create', compact('baseUnits'));
     }
 
     public function store(Request $request)
     {
+
         $request->validate([
             'name' => 'required|string|max:255',
             'short_name' => 'nullable|string|max:50',
-            'base_unit_id' => 'nullable|exists:units,id',
+            'base_unit_id' => ['nullable', new BelongsToTenant('units')],
             'operator' => 'required|in:*,/',
-            'operator_value' => 'required|numeric|min:1',
-            'status' => 'boolean'
+            'operator_value' => 'nullable|numeric|min:1',
         ]);
 
-        $tenantId = auth('admin')->check() ? auth('admin')->user()->tenant_id : auth()->user()->tenant_id;
-
         Unit::create([
-            'tenant_id' => $tenantId,
+            'tenant_id' => TenantContext::id(),
             'name' => $request->name,
             'short_name' => $request->short_name,
             'base_unit_id' => $request->base_unit_id,
@@ -59,18 +61,19 @@ class UnitController extends Controller implements HasMiddleware
     public function edit(Unit $unit)
     {
         $baseUnits = Unit::whereNull('base_unit_id')->where('status', 1)->where('id', '!=', $unit->id)->get();
+
         return view('tenant.units.edit', compact('unit', 'baseUnits'));
     }
 
     public function update(Request $request, Unit $unit)
     {
+
         $request->validate([
             'name' => 'required|string|max:255',
             'short_name' => 'nullable|string|max:50',
-            'base_unit_id' => 'nullable|exists:units,id',
+            'base_unit_id' => ['nullable', new BelongsToTenant('units')],
             'operator' => 'required|in:*,/',
             'operator_value' => 'required|numeric|min:1',
-            'status' => 'boolean'
         ]);
 
         $unit->update([
@@ -88,12 +91,14 @@ class UnitController extends Controller implements HasMiddleware
     public function destroy(Unit $unit)
     {
         $unit->delete();
+
         return redirect()->route('tenant.units.index')->with('success', ___('Unit deleted successfully.'));
     }
 
     public function toggleStatus(Unit $unit)
     {
         $unit->update(['status' => !$unit->status]);
+
         return back()->with('success', ___('Status updated successfully.'));
     }
 }

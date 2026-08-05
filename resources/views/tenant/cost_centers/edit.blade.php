@@ -13,6 +13,7 @@
     <div class="container-fluid">
         <div class="card card-modern">
             <div class="card-body">
+                <x-validation-errors />
                 <form action="{{ route('tenant.cost-centers.update', $cost_center->id) }}" method="POST">
                     @csrf
                     @method('PUT')
@@ -40,7 +41,7 @@
                         </div>
                         <div class="col-md-6 form-group form-group-modern">
                             <div class="custom-control custom-switch custom-switch-md" style="margin-top: 35px;">
-                                <input type="checkbox" name="status" class="custom-control-input" id="statusSwitch" {{ $cost_center->status ? 'checked' : '' }}>
+                                <input type="checkbox" name="status" value="1" class="custom-control-input" id="statusSwitch" {{ $cost_center->status ? 'checked' : '' }}>
                                 <label class="custom-control-label" for="statusSwitch">{{ ___('Active Status') }}</label>
                             </div>
                         </div>

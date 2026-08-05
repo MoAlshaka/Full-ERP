@@ -26,4 +26,9 @@ class Quotation extends Model
     {
         return $this->hasMany(QuotationItem::class);
     }
+
+    public function salesInvoice()
+    {
+        return $this->hasOne(SalesInvoice::class);
+    }
 }

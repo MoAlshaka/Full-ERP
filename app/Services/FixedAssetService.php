@@ -4,18 +4,15 @@ namespace App\Services;
 
 use App\Models\FixedAsset;
 use App\Models\FixedAssetDepreciation;
-use App\Services\AccountingService;
+use App\Support\TenantContext;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Auth;
 
 class FixedAssetService
 {
-    protected AccountingService $accountingService;
-
-    public function __construct(AccountingService $accountingService)
-    {
-        $this->accountingService = $accountingService;
-    }
+    public function __construct(
+        protected AccountingService $accountingService,
+        protected DocumentNumberService $documentNumberService
+    ) {}
 
     /**
      * Create a new fixed asset.
@@ -23,11 +20,11 @@ class FixedAssetService
     public function createAsset(array $data)
     {
         return DB::transaction(function () use ($data) {
-            $tenantId = Auth::user()->tenant_id;
+            $tenantId = TenantContext::id();
 
             $asset = FixedAsset::create([
                 'tenant_id' => $tenantId,
-                'asset_code' => $data['asset_code'] ?? $this->generateAssetCode(),
+                'asset_code' => $data['asset_code'] ?? $this->documentNumberService->nextFixedAsset($tenantId),
                 'name' => $data['name'],
                 'category_id' => $data['category_id'] ?? null,
                 'location_id' => $data['location_id'] ?? null,
@@ -48,6 +45,25 @@ class FixedAssetService
 
             return $asset;
         });
+    }
+
+    /**
+     * Update an existing fixed asset.
+     */
+    public function updateAsset(FixedAsset $asset, array $data): FixedAsset
+    {
+        $asset->update([
+            'name' => $data['name'],
+            'category_id' => $data['category_id'] ?? null,
+            'location_id' => $data['location_id'] ?? null,
+            'salvage_value' => $data['salvage_value'] ?? 0,
+            'useful_life_years' => $data['useful_life_years'],
+            'serial_number' => $data['serial_number'] ?? null,
+            'barcode' => $data['barcode'] ?? null,
+            'notes' => $data['notes'] ?? null,
+        ]);
+
+        return $asset;
     }
 
     /**
@@ -108,24 +124,6 @@ class FixedAssetService
 
             return $asset;
         });
-    }
-
-    /**
-     * Generate unique asset code.
-     */
-    private function generateAssetCode()
-    {
-        $prefix = 'FA-';
-        $lastAsset = FixedAsset::where('asset_code', 'like', $prefix . '%')
-            ->orderBy('asset_code', 'desc')
-            ->first();
-
-        if ($lastAsset) {
-            $lastNumber = (int) str_replace($prefix, '', $lastAsset->asset_code);
-            return $prefix . str_pad($lastNumber + 1, 5, '0', STR_PAD_LEFT);
-        }
-
-        return $prefix . '00001';
     }
 
     /**

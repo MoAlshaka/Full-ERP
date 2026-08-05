@@ -53,10 +53,12 @@
                     <p class="text-muted small mb-0">{{ ___('Define and manage access permissions for your team members.') }}</p>
                 </div>
                 <div class="card-tools">
+                    @can('create roles')
                     <a href="{{ route('tenant.roles.create') }}" class="btn btn-modern-primary d-flex align-items-center py-2 px-4 shadow-sm">
                         <i class="fas fa-plus-circle mr-2"></i>
                         <span>{{ ___('Create New Identity') }}</span>
                     </a>
+                    @endcan
                 </div>
             </div>
             
@@ -95,7 +97,7 @@
                                 <td class="py-4">
                                     <div class="d-flex align-items-center">
                                         <div class="user-count-circle mr-2">
-                                            {{ $role->users()->count() }}
+                                            {{ $role->users_count }}
                                         </div>
                                         <span class="text-muted small">{{ ___('Users Assigned') }}</span>
                                     </div>
@@ -106,22 +108,25 @@
                                 </td>
                                 <td class="px-4 py-4 text-right">
                                     <div class="d-flex justify-content-end align-items-center">
+                                        @can('edit roles')
                                         <a href="{{ route('tenant.roles.edit', $role->id) }}" 
                                            class="btn btn-icon-only btn-soft-primary mr-2" 
                                            title="{{ ___('Modify Role') }}">
                                             <i class="fas fa-edit"></i>
                                         </a>
-                                        
+                                        @endcan
+                                        @can('delete roles')
                                         <form action="{{ route('tenant.roles.destroy', $role->id) }}" method="POST" class="d-inline-block">
                                             @csrf
                                             @method('DELETE')
                                             <button type="submit" 
                                                     class="btn btn-icon-only btn-soft-danger" 
                                                     onclick="return confirm('{{ ___('Are you sure you want to delete this role?') }}')"
-                                                    @if($role->users()->count() > 0) disabled title="{{ ___('Role in use') }}" @endif>
+                                                    @if($role->users_count > 0) disabled title="{{ ___('Role in use') }}" @endif>
                                                 <i class="fas fa-trash-alt"></i>
                                             </button>
                                         </form>
+                                        @endcan
                                     </div>
                                 </td>
                             </tr>
@@ -141,6 +146,9 @@
                             @endforelse
                         </tbody>
                     </table>
+                </div>
+                <div class="p-3 d-flex justify-content-center">
+                    {{ $roles->links('pagination::bootstrap-4') }}
                 </div>
             </div>
         </div>

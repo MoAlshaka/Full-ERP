@@ -10,7 +10,7 @@ This document contains the roadmap and technical specifications for the Full-Sca
 
 ## 🚀 Development Phases
 
-### Phase 2: Inventory, Sales & Purchases (ACTIVE)
+### Phase 2: Inventory, Sales & Purchases (COMPLETED)
 - **📦 Inventory:** Multi-warehouse support, SKU generation, Stock tracking.
 - **💰 Sales & Purchases:** Invoices, Suppliers/Customers, Payments.
 - **🔐 Audit Trail (CORE):** Track all changes (Who, What, When) for every record.

@@ -4,12 +4,13 @@ namespace App\Models;
 
 use App\Traits\Auditable;
 use App\Traits\TenancyTrait;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Spatie\Translatable\HasTranslations;
 
 class Product extends Model
 {
-    use TenancyTrait, Auditable, HasTranslations;
+    use HasFactory, TenancyTrait, Auditable, HasTranslations;
 
     public $translatable = ['name', 'description'];
 
@@ -36,6 +37,10 @@ class Product extends Model
 
     public function getTotalStockAttribute()
     {
+        // Use cached relationship to avoid N+1 queries
+        if ($this->relationLoaded('inventories')) {
+            return $this->inventories->sum('quantity');
+        }
         return $this->inventories()->sum('quantity');
     }
 

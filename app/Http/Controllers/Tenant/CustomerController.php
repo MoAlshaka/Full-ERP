@@ -43,11 +43,13 @@ class CustomerController extends Controller implements HasMiddleware
             'address' => 'nullable|string',
             'tax_number' => 'nullable|string|max:255',
             'opening_balance' => 'required|numeric',
+            'credit_limit' => 'nullable|numeric|min:0',
             'status' => 'required|boolean'
         ]);
 
         // When creating, set current_balance equal to opening_balance
         $validated['current_balance'] = $validated['opening_balance'];
+        $validated['credit_limit'] = $validated['credit_limit'] ?? null;
 
         Customer::create($validated);
         return response()->json(['message' => ___('Customer created successfully.')]);
@@ -69,6 +71,7 @@ class CustomerController extends Controller implements HasMiddleware
             'address' => 'nullable|string',
             'tax_number' => 'nullable|string|max:255',
             'opening_balance' => 'required|numeric',
+            'credit_limit' => 'nullable|numeric|min:0',
             'status' => 'required|boolean'
         ]);
 

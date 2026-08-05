@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Tenant;
 use App\Http\Controllers\Controller;
 use App\Models\FixedAsset;
 use App\Models\FixedAssetCategory;
+use App\Rules\BelongsToTenant;
 use App\Services\FixedAssetService;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -24,7 +25,7 @@ class FixedAssetController extends Controller implements HasMiddleware
         return [
             new Middleware('permission:view fixed assets', only: ['index', 'show']),
             new Middleware('permission:create fixed assets', only: ['create', 'store']),
-            new Middleware('permission:edit fixed assets', only: ['edit', 'update']),
+            new Middleware('permission:edit fixed assets', only: ['edit', 'update', 'calculateDepreciation', 'dispose', 'processDisposal']),
             new Middleware('permission:delete fixed assets', only: ['destroy']),
         ];
     }
@@ -36,7 +37,7 @@ class FixedAssetController extends Controller implements HasMiddleware
     {
         $assets = FixedAsset::with('category', 'location')
             ->orderBy('created_at', 'desc')
-            ->get();
+            ->paginate(15);
 
         $categories = FixedAssetCategory::all();
 
@@ -49,7 +50,7 @@ class FixedAssetController extends Controller implements HasMiddleware
     public function create()
     {
         $categories = FixedAssetCategory::where('is_active', true)->get();
-        $warehouses = \App\Models\Warehouse::where('is_active', true)->get();
+        $warehouses = \App\Models\Warehouse::where('status', 1)->get();
 
         return view('tenant.fixed_assets.create', compact('categories', 'warehouses'));
     }
@@ -61,8 +62,8 @@ class FixedAssetController extends Controller implements HasMiddleware
     {
         $request->validate([
             'name' => 'required|string|max:255',
-            'category_id' => 'nullable|exists:fixed_asset_categories,id',
-            'location_id' => 'nullable|exists:warehouses,id',
+            'category_id' => ['nullable', new BelongsToTenant('fixed_asset_categories')],
+            'location_id' => ['nullable', new BelongsToTenant('warehouses')],
             'purchase_date' => 'required|date',
             'purchase_cost' => 'required|numeric|min:0',
             'salvage_value' => 'nullable|numeric|min:0',
@@ -92,26 +93,20 @@ class FixedAssetController extends Controller implements HasMiddleware
         return view('tenant.fixed_assets.show', compact('fixedAsset'));
     }
 
-    /**
-     * Show the form for editing the specified fixed asset.
-     */
     public function edit(FixedAsset $fixedAsset)
     {
         $categories = FixedAssetCategory::where('is_active', true)->get();
-        $warehouses = \App\Models\Warehouse::where('is_active', true)->get();
+        $warehouses = \App\Models\Warehouse::where('status', 1)->get();
 
         return view('tenant.fixed_assets.edit', compact('fixedAsset', 'categories', 'warehouses'));
     }
 
-    /**
-     * Update the specified fixed asset.
-     */
     public function update(Request $request, FixedAsset $fixedAsset)
     {
         $request->validate([
             'name' => 'required|string|max:255',
-            'category_id' => 'nullable|exists:fixed_asset_categories,id',
-            'location_id' => 'nullable|exists:warehouses,id',
+            'category_id' => ['nullable', new BelongsToTenant('fixed_asset_categories')],
+            'location_id' => ['nullable', new BelongsToTenant('warehouses')],
             'salvage_value' => 'nullable|numeric|min:0',
             'useful_life_years' => 'required|integer|min:1',
             'serial_number' => 'nullable|string|max:255',
@@ -119,7 +114,7 @@ class FixedAssetController extends Controller implements HasMiddleware
             'notes' => 'nullable|string',
         ]);
 
-        $fixedAsset->update($request->all());
+        $this->fixedAssetService->updateAsset($fixedAsset, $request->all());
 
         return redirect()->route('tenant.fixed-assets.index')
             ->with('success', ___('Fixed asset updated successfully.'));

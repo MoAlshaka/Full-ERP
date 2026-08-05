@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\RecurringInvoice;
 use App\Models\Customer;
 use App\Models\Warehouse;
+use App\Rules\BelongsToTenant;
 use App\Services\RecurringInvoiceService;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -25,7 +26,7 @@ class RecurringInvoiceController extends Controller implements HasMiddleware
         return [
             new Middleware('permission:view recurring invoices', only: ['index', 'show']),
             new Middleware('permission:create recurring invoices', only: ['create', 'store']),
-            new Middleware('permission:edit recurring invoices', only: ['edit', 'update']),
+            new Middleware('permission:edit recurring invoices', only: ['edit', 'update', 'toggleStatus', 'generateNow']),
             new Middleware('permission:delete recurring invoices', only: ['destroy']),
         ];
     }
@@ -37,7 +38,7 @@ class RecurringInvoiceController extends Controller implements HasMiddleware
     {
         $invoices = RecurringInvoice::with('customer', 'warehouse')
             ->orderBy('created_at', 'desc')
-            ->get();
+            ->paginate(15);
 
         return view('tenant.recurring_invoices.index', compact('invoices'));
     }
@@ -47,8 +48,8 @@ class RecurringInvoiceController extends Controller implements HasMiddleware
      */
     public function create()
     {
-        $customers = Customer::where('is_active', true)->get();
-        $warehouses = Warehouse::where('is_active', true)->get();
+        $customers = Customer::where('status', 1)->get();
+        $warehouses = Warehouse::where('status', 1)->get();
 
         return view('tenant.recurring_invoices.create', compact('customers', 'warehouses'));
     }
@@ -59,8 +60,8 @@ class RecurringInvoiceController extends Controller implements HasMiddleware
     public function store(Request $request)
     {
         $request->validate([
-            'customer_id' => 'required|exists:customers,id',
-            'warehouse_id' => 'nullable|exists:warehouses,id',
+            'customer_id' => ['required', new BelongsToTenant('customers')],
+            'warehouse_id' => ['nullable', new BelongsToTenant('warehouses')],
             'title' => 'required|string|max:255',
             'description' => 'nullable|string',
             'start_date' => 'required|date',
@@ -95,8 +96,8 @@ class RecurringInvoiceController extends Controller implements HasMiddleware
      */
     public function edit(RecurringInvoice $recurringInvoice)
     {
-        $customers = Customer::where('is_active', true)->get();
-        $warehouses = Warehouse::where('is_active', true)->get();
+        $customers = Customer::where('status', 1)->get();
+        $warehouses = Warehouse::where('status', 1)->get();
         $recurringInvoice->load('items');
 
         return view('tenant.recurring_invoices.edit', compact('recurringInvoice', 'customers', 'warehouses'));
@@ -108,8 +109,8 @@ class RecurringInvoiceController extends Controller implements HasMiddleware
     public function update(Request $request, RecurringInvoice $recurringInvoice)
     {
         $request->validate([
-            'customer_id' => 'required|exists:customers,id',
-            'warehouse_id' => 'nullable|exists:warehouses,id',
+            'customer_id' => ['required', new BelongsToTenant('customers')],
+            'warehouse_id' => ['nullable', new BelongsToTenant('warehouses')],
             'title' => 'required|string|max:255',
             'description' => 'nullable|string',
             'end_date' => 'nullable|date|after:start_date',

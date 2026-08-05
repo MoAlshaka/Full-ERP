@@ -4,16 +4,16 @@ namespace App\Http\Controllers\Tenant;
 
 use App\Http\Controllers\Controller;
 use App\Models\BOM;
-use App\Models\BOMItem;
 use App\Models\Product;
 use App\Models\ProductionOrder;
 use App\Models\Warehouse;
-use Illuminate\Http\Request;
+use App\Rules\BelongsToTenant;
 use App\Services\ManufacturingService;
-use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
+use App\Support\TenantContext;
+use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
+use Illuminate\Validation\Rule;
 
 class MRPController extends Controller implements HasMiddleware
 {
@@ -26,98 +26,75 @@ class MRPController extends Controller implements HasMiddleware
             new Middleware('permission:manage production', only: ['productionStore', 'productionComplete']),
         ];
     }
-    protected ManufacturingService $mrpService;
 
-    public function __construct(ManufacturingService $mrpService)
-    {
-        $this->mrpService = $mrpService;
-    }
+    public function __construct(
+        protected ManufacturingService $mrpService
+    ) {}
 
-    /**
-     * BOM Management
-     */
     public function bomsIndex()
     {
-        $boms = BOM::with('product')->where('tenant_id', Auth::user()->tenant_id)->get();
+        $boms = BOM::with(['product', 'items.product'])->latest()->paginate(15);
+
         return view('tenant.mrp.boms.index', compact('boms'));
     }
 
     public function bomsCreate()
     {
-        $products = Product::where('tenant_id', Auth::user()->tenant_id)->get();
+        $products = Product::where('status', 1)->get();
+
         return view('tenant.mrp.boms.create', compact('products'));
     }
 
     public function bomsStore(Request $request)
     {
+        $tenantId = TenantContext::id();
+
         $request->validate([
-            'product_id' => 'required|exists:products,id|unique:boms,product_id',
+            'product_id' => [
+                'required',
+                new BelongsToTenant('products'),
+                Rule::unique('boms', 'product_id')->where(fn ($query) => $query->where('tenant_id', $tenantId)),
+            ],
             'items' => 'required|array|min:1',
-            'items.*.product_id' => 'required|exists:products,id',
+            'items.*.product_id' => ['required', new BelongsToTenant('products')],
             'items.*.quantity' => 'required|numeric|min:0.0001',
             'items.*.waste_percentage' => 'nullable|numeric|min:0|max:100',
+            'notes' => 'nullable|string',
         ]);
 
-        return DB::transaction(function () use ($request) {
-            $bom = BOM::create([
-                'tenant_id' => Auth::user()->tenant_id,
-                'product_id' => $request->product_id,
-                'notes' => $request->notes
-            ]);
+        $this->mrpService->createBom($request->only(['product_id', 'items', 'notes']), $tenantId);
 
-            foreach ($request->items as $item) {
-                BOMItem::create([
-                    'bom_id' => $bom->id,
-                    'product_id' => $item['product_id'],
-                    'quantity' => $item['quantity'],
-                    'waste_percentage' => $item['waste_percentage'] ?? 0
-                ]);
-            }
-
-            return redirect()->route('tenant.mrp.boms.index')->with('success', ___('BOM created successfully.'));
-        });
+        return redirect()->route('tenant.mrp.boms.index')->with('success', ___('BOM created successfully.'));
     }
 
-    /**
-     * Production Orders
-     */
     public function productionIndex()
     {
         $orders = ProductionOrder::with('product', 'warehouse')
-            ->where('tenant_id', Auth::user()->tenant_id)
             ->latest()
-            ->get();
+            ->paginate(15);
+
         return view('tenant.mrp.production.index', compact('orders'));
     }
 
     public function productionCreate()
     {
-        // Only products that have a BOM can be manufactured
-        $productIdsWithBOM = BOM::where('tenant_id', Auth::user()->tenant_id)->pluck('product_id');
-        $products = Product::whereIn('id', $productIdsWithBOM)->get();
-        $warehouses = Warehouse::where('tenant_id', Auth::user()->tenant_id)->get();
+        $productIdsWithBOM = BOM::pluck('product_id');
+        $products = Product::whereIn('id', $productIdsWithBOM)->where('status', 1)->get();
+        $warehouses = Warehouse::where('status', 1)->get();
 
         return view('tenant.mrp.production.create', compact('products', 'warehouses'));
     }
 
     public function productionStore(Request $request)
     {
-        $request->validate([
-            'product_id' => 'required|exists:products,id',
-            'warehouse_id' => 'required|exists:warehouses,id',
+        $validated = $request->validate([
+            'product_id' => ['required', new BelongsToTenant('products')],
+            'warehouse_id' => ['required', new BelongsToTenant('warehouses')],
             'quantity' => 'required|numeric|min:0.001',
             'labor_cost_per_unit' => 'required|numeric|min:0',
         ]);
 
-        ProductionOrder::create([
-            'tenant_id' => Auth::user()->tenant_id,
-            'order_no' => 'PROD-' . time(),
-            'product_id' => $request->product_id,
-            'warehouse_id' => $request->warehouse_id,
-            'quantity' => $request->quantity,
-            'labor_cost_per_unit' => $request->labor_cost_per_unit,
-            'status' => 'pending'
-        ]);
+        $this->mrpService->createProductionOrder($validated, TenantContext::id());
 
         return redirect()->route('tenant.mrp.production.index')->with('success', ___('Production Order created.'));
     }
@@ -126,6 +103,7 @@ class MRPController extends Controller implements HasMiddleware
     {
         try {
             $this->mrpService->completeOrder($order);
+
             return redirect()->back()->with('success', ___('Production completed and stock updated.'));
         } catch (\Exception $e) {
             return redirect()->back()->with('error', $e->getMessage());

@@ -91,8 +91,8 @@
                         </div>
                     </div>
                     @if($categories->hasPages())
-                    <div class="card-footer bg-white">
-                        {{ $categories->links() }}
+                    <div class="card-footer bg-white border-top-0 d-flex justify-content-center">
+                        {{ $categories->links('pagination::bootstrap-4') }}
                     </div>
                     @endif
                 </div>

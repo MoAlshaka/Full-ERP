@@ -45,6 +45,21 @@
                                 <label>{{ ___('Business Address') }}</label>
                                 <textarea name="company_address" rows="3" class="form-control form-control-modern">{{ $settings['company_address'] }}</textarea>
                             </div>
+
+                            <hr class="my-4">
+                            <h5 class="font-weight-bold mb-3">{{ ___('Tax & Fiscal Controls') }}</h5>
+
+                            <div class="row">
+                                <div class="col-md-6 form-group form-group-modern">
+                                    <label>{{ ___('Default Tax Rate (%)') }}</label>
+                                    <input type="number" step="0.01" min="0" max="100" name="tax_rate" class="form-control form-control-modern" value="{{ $settings['tax_rate'] }}">
+                                </div>
+                                <div class="col-md-6 form-group form-group-modern">
+                                    <label>{{ ___('Fiscal Lock Date') }}</label>
+                                    <input type="date" name="fiscal_lock_date" class="form-control form-control-modern" value="{{ $settings['fiscal_lock_date'] }}">
+                                    <small class="text-muted">{{ ___('Documents dated on or before this date cannot be posted.') }}</small>
+                                </div>
+                            </div>
                         </div>
                         <div class="card-footer bg-white border-0 p-4 pt-0">
                             <button type="submit" class="btn btn-dark btn-block py-3 font-weight-bold shadow-lg">

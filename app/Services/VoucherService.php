@@ -7,29 +7,29 @@ use App\Models\Customer;
 use App\Models\Supplier;
 use App\Models\Account;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Auth;
+use App\Support\TenantContext;
 
 class VoucherService
 {
-    protected AccountingService $accountingService;
-
-    public function __construct(AccountingService $accountingService)
-    {
-        $this->accountingService = $accountingService;
-    }
+    public function __construct(
+        protected AccountingService $accountingService,
+        protected DocumentNumberService $documentNumberService,
+        protected PeriodLockService $periodLockService
+    ) {}
 
     /**
      * Process a financial voucher and its accounting impact.
      */
     public function processVoucher(array $data)
     {
-        return DB::transaction(function () use ($data) {
-            $tenantId = Auth::guard('admin')->check() ? Auth::guard('admin')->user()->tenant_id : Auth::user()->tenant_id;
+        $this->periodLockService->assertOpen($data['date'] ?? now()->format('Y-m-d'));
 
-            // 1. Create the Voucher record
+        return DB::transaction(function () use ($data) {
+            $tenantId = TenantContext::id();
+
             $voucher = Voucher::create([
                 'tenant_id' => $tenantId,
-                'voucher_no' => $data['voucher_no'] ?? (($data['type'] == 'receipt' ? 'RV-' : 'PV-') . time()),
+                'voucher_no' => $data['voucher_no'] ?? $this->documentNumberService->nextVoucher($tenantId, $data['type']),
                 'date' => $data['date'] ?? now()->format('Y-m-d'),
                 'type' => $data['type'],
                 'amount' => $data['amount'],

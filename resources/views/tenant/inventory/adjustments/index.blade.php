@@ -71,8 +71,8 @@
             </div>
             
             @if($adjustments->hasPages())
-            <div class="card-footer bg-white">
-                {{ $adjustments->links() }}
+            <div class="card-footer bg-white border-top-0 d-flex justify-content-center">
+                {{ $adjustments->links('pagination::bootstrap-4') }}
             </div>
             @endif
         </div>

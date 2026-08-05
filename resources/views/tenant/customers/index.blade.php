@@ -194,6 +194,13 @@
                             <input type="number" step="0.01" name="opening_balance" id="opening_balance" class="form-control form-control-modern" value="0.00" required>
                         </div>
                         <div class="col-md-6 form-group form-group-modern">
+                            <label for="credit_limit">{{ ___('Credit Limit') }}</label>
+                            <input type="number" step="0.01" min="0" name="credit_limit" id="credit_limit" class="form-control form-control-modern" value="" placeholder="{{ ___('0 = unlimited') }}">
+                        </div>
+                    </div>
+
+                    <div class="row">
+                        <div class="col-md-6 form-group form-group-modern">
                             <label for="status">{{ ___('Status') }} <span class="text-danger">*</span></label>
                             <select name="status" id="status" class="form-control form-control-modern select2" required>
                                 <option value="1">{{ ___('Active') }}</option>
@@ -315,6 +322,7 @@ $(function () {
         $('#row_id').val('');
         $('#status').val('1').trigger('change');
         $('#opening_balance').val('0.00');
+        $('#credit_limit').val('');
         $('#formErrors').addClass('d-none');
         $('#modalTitle').text("{{ ___('Add Customer') }}");
         $('#formModal').modal('show');
@@ -338,6 +346,7 @@ $(function () {
             $('#email').val(res.data.email);
             $('#tax_number').val(res.data.tax_number);
             $('#opening_balance').val(res.data.opening_balance);
+            $('#credit_limit').val(res.data.credit_limit);
             $('#address').val(res.data.address);
             $('#status').val(res.data.status).trigger('change');
             

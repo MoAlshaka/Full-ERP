@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Inventory;
 use App\Models\Product;
 use App\Models\Warehouse;
+use App\Rules\BelongsToTenant;
 use App\Services\InventoryService;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -56,8 +57,8 @@ class InventoryController extends Controller implements HasMiddleware
         if(!$request->ajax()) abort(403);
 
         $validated = $request->validate([
-            'product_id' => 'required|exists:products,id',
-            'warehouse_id' => 'required|exists:warehouses,id',
+            'product_id' => ['required', new BelongsToTenant('products')],
+            'warehouse_id' => ['required', new BelongsToTenant('warehouses')],
             'quantity' => 'required|numeric', // Can be negative for subtraction
             'type' => 'required|string|in:adjustment,opening,damage,lost',
             'notes' => 'nullable|string'
@@ -110,26 +111,13 @@ class InventoryController extends Controller implements HasMiddleware
     public function auditStore(Request $request)
     {
         $request->validate([
-            'warehouse_id' => 'required|exists:warehouses,id',
+            'warehouse_id' => ['required', new BelongsToTenant('warehouses')],
             'audit' => 'required|array',
-            'audit.*.product_id' => 'required|exists:products,id',
+            'audit.*.product_id' => ['required', new BelongsToTenant('products')],
             'audit.*.physical_qty' => 'required|numeric|min:0',
         ]);
 
-        foreach ($request->audit as $item) {
-            $currentQty = $this->inventoryService->getStock($item['product_id'], $request->warehouse_id);
-            $difference = $item['physical_qty'] - $currentQty;
-
-            if ($difference != 0) {
-                $this->inventoryService->adjustStock(
-                    $item['product_id'],
-                    $request->warehouse_id,
-                    $difference,
-                    'adjustment',
-                    ___('Audit Adjustment - Physical count reconcile')
-                );
-            }
-        }
+        $this->inventoryService->reconcileAudit((int) $request->warehouse_id, $request->audit);
 
         return redirect()->route('tenant.inventory.audit')->with('success', ___('Inventory audit completed. Stock has been reconciled.'));
     }

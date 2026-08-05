@@ -9,7 +9,7 @@ class TenantSetting extends Model
 {
     use TenancyTrait;
 
-    protected $fillable = ['tenant_id', 'key', 'value'];
+    protected $guarded = ['id'];
 
     /**
      * Helper to get a setting by key

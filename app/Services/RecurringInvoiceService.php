@@ -6,17 +6,20 @@ use App\Models\RecurringInvoice;
 use App\Models\RecurringInvoiceItem;
 use App\Models\SalesInvoice;
 use App\Models\SalesInvoiceItem;
-use App\Services\SalesService;
-use Illuminate\Support\Facades\DB;
+use App\Models\User;
+use App\Support\TenantContext;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 class RecurringInvoiceService
 {
     protected SalesService $salesService;
+    protected DocumentNumberService $documentNumberService;
 
-    public function __construct(SalesService $salesService)
+    public function __construct(SalesService $salesService, DocumentNumberService $documentNumberService)
     {
         $this->salesService = $salesService;
+        $this->documentNumberService = $documentNumberService;
     }
 
     /**
@@ -25,11 +28,11 @@ class RecurringInvoiceService
     public function createRecurringInvoice(array $data)
     {
         return DB::transaction(function () use ($data) {
-            $tenantId = Auth::user()->tenant_id;
+            $tenantId = TenantContext::id();
 
             $recurringInvoice = RecurringInvoice::create([
                 'tenant_id' => $tenantId,
-                'invoice_no' => $data['invoice_no'] ?? $this->generateInvoiceNo(),
+                'invoice_no' => $data['invoice_no'] ?? $this->documentNumberService->nextRecurringInvoice($tenantId),
                 'customer_id' => $data['customer_id'],
                 'warehouse_id' => $data['warehouse_id'] ?? null,
                 'title' => $data['title'],
@@ -44,7 +47,6 @@ class RecurringInvoiceService
                 'is_active' => true,
             ]);
 
-            // Create items
             foreach ($data['items'] as $item) {
                 RecurringInvoiceItem::create([
                     'tenant_id' => $tenantId,
@@ -71,82 +73,123 @@ class RecurringInvoiceService
             return null;
         }
 
+        if (!$recurringInvoice->warehouse_id) {
+            throw new \Exception(___('Warehouse is required to generate a sales invoice.'));
+        }
+
         return DB::transaction(function () use ($recurringInvoice) {
             $tenantId = $recurringInvoice->tenant_id;
+            $recurringInvoice->load('items.product');
 
-            // Generate invoice number
-            $invoiceNo = $this->generateSalesInvoiceNo($tenantId);
+            $invoiceNo = $this->documentNumberService->nextSalesInvoice($tenantId);
+            $totalAmount = $recurringInvoice->total_amount;
 
-            // Create sales invoice
             $salesInvoice = SalesInvoice::create([
                 'tenant_id' => $tenantId,
                 'invoice_no' => $invoiceNo,
                 'customer_id' => $recurringInvoice->customer_id,
                 'warehouse_id' => $recurringInvoice->warehouse_id,
                 'date' => now()->format('Y-m-d'),
-                'due_date' => now()->addDays(30)->format('Y-m-d'),
-                'subtotal' => $recurringInvoice->total_amount,
+                'status' => 'draft',
+                'payment_status' => 'unpaid',
+                'payment_method' => 'credit',
+                'total_amount' => $totalAmount,
                 'tax_amount' => 0,
                 'discount_amount' => 0,
-                'total_amount' => $recurringInvoice->total_amount,
                 'paid_amount' => 0,
-                'due_amount' => $recurringInvoice->total_amount,
-                'status' => 'pending',
+                'due_amount' => $totalAmount,
                 'notes' => $recurringInvoice->description,
                 'recurring_invoice_id' => $recurringInvoice->id,
             ]);
 
-            // Create invoice items
             foreach ($recurringInvoice->items as $item) {
+                $product = $item->product;
+                $subtotal = ($item->quantity * $item->unit_price) - $item->discount;
+
                 SalesInvoiceItem::create([
-                    'tenant_id' => $tenantId,
-                    'invoice_id' => $salesInvoice->id,
+                    'sales_invoice_id' => $salesInvoice->id,
                     'product_id' => $item->product_id,
-                    'description' => $item->description,
+                    'unit_id' => $item->unit_id ?? $product?->unit_id,
                     'quantity' => $item->quantity,
                     'unit_price' => $item->unit_price,
-                    'discount' => $item->discount,
-                    'unit_id' => $item->unit_id,
-                    'total' => ($item->quantity * $item->unit_price) - $item->discount,
+                    'cost_price' => $product->cost_price ?? 0,
+                    'subtotal' => $subtotal,
                 ]);
             }
 
-            // Update next invoice date
             $recurringInvoice->update([
-                'next_invoice_date' => $recurringInvoice->calculateNextDate()->format('Y-m-d')
+                'next_invoice_date' => $recurringInvoice->calculateNextDate()->format('Y-m-d'),
             ]);
 
-            // Check if should deactivate
             if ($recurringInvoice->end_date && $recurringInvoice->next_invoice_date > $recurringInvoice->end_date) {
                 $recurringInvoice->update(['is_active' => false]);
             }
 
-            return $salesInvoice;
+            $salesInvoice->load(['items.product', 'customer']);
+            $this->salesService->completeInvoice($salesInvoice);
+
+            return $salesInvoice->fresh(['items.product', 'customer']);
         });
     }
 
     /**
      * Generate all due recurring invoices.
      */
-    public function generateAllDueInvoices()
+    public function generateAllDueInvoices(?int $tenantId = null): array
     {
-        $dueInvoices = RecurringInvoice::where('is_active', true)
-            ->where('next_invoice_date', '<=', now()->format('Y-m-d'))
-            ->where(function ($query) {
-                $query->whereNull('end_date')
-                      ->orWhere('next_invoice_date', '<=', DB::raw('end_date'));
-            })
-            ->get();
+        $query = RecurringInvoice::query();
+
+        if ($tenantId) {
+            $query->where('tenant_id', $tenantId);
+        } elseif (!Auth::check()) {
+            $query->withoutGlobalScopes();
+        }
+
+        $dueInvoices = $query
+            ->where('is_active', true)
+            ->whereDate('next_invoice_date', '<=', now())
+            ->get()
+            ->filter(fn (RecurringInvoice $invoice) => $invoice->shouldGenerateToday());
 
         $generated = [];
+        $previousUser = Auth::user();
+
         foreach ($dueInvoices as $recurringInvoice) {
+            $this->authenticateTenantContext($recurringInvoice->tenant_id);
+
             $invoice = $this->generateInvoice($recurringInvoice);
             if ($invoice) {
                 $generated[] = $invoice;
             }
         }
 
+        if ($previousUser) {
+            Auth::login($previousUser);
+            setPermissionsTeamId($previousUser->tenant_id);
+        } else {
+            Auth::logout();
+        }
+
         return $generated;
+    }
+
+    /**
+     * Authenticate as tenant owner for background invoice generation.
+     */
+    protected function authenticateTenantContext(int $tenantId): void
+    {
+        $user = User::where('tenant_id', $tenantId)
+            ->where('is_owner', true)
+            ->first();
+
+        if (!$user) {
+            $user = User::where('tenant_id', $tenantId)->first();
+        }
+
+        if ($user) {
+            Auth::login($user);
+            setPermissionsTeamId($tenantId);
+        }
     }
 
     /**
@@ -157,42 +200,5 @@ class RecurringInvoiceService
         return collect($items)->sum(function ($item) {
             return ($item['quantity'] * $item['unit_price']) - ($item['discount'] ?? 0);
         });
-    }
-
-    /**
-     * Generate unique recurring invoice number.
-     */
-    private function generateInvoiceNo()
-    {
-        $prefix = 'RI-';
-        $lastInvoice = RecurringInvoice::where('invoice_no', 'like', $prefix . '%')
-            ->orderBy('invoice_no', 'desc')
-            ->first();
-
-        if ($lastInvoice) {
-            $lastNumber = (int) str_replace($prefix, '', $lastInvoice->invoice_no);
-            return $prefix . str_pad($lastNumber + 1, 5, '0', STR_PAD_LEFT);
-        }
-
-        return $prefix . '00001';
-    }
-
-    /**
-     * Generate unique sales invoice number.
-     */
-    private function generateSalesInvoiceNo($tenantId)
-    {
-        $prefix = 'INV-';
-        $lastInvoice = SalesInvoice::where('tenant_id', $tenantId)
-            ->where('invoice_no', 'like', $prefix . '%')
-            ->orderBy('invoice_no', 'desc')
-            ->first();
-
-        if ($lastInvoice) {
-            $lastNumber = (int) str_replace($prefix, '', $lastInvoice->invoice_no);
-            return $prefix . str_pad($lastNumber + 1, 5, '0', STR_PAD_LEFT);
-        }
-
-        return $prefix . '00001';
     }
 }

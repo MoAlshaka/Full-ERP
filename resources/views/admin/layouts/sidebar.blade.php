@@ -42,6 +42,13 @@
                         <p>{{ ___('Tenants') }}</p>
                     </a>
                 </li>
+
+                <li class="nav-item">
+                    <a href="{{ route('admin.plans.index') }}" class="nav-link {{ request()->routeIs('admin.plans.*') ? 'active' : '' }}">
+                        <i class="nav-icon fas fa-tags"></i>
+                        <p>{{ ___('Subscription Plans') }}</p>
+                    </a>
+                </li>
                 
             </ul>
         </nav>

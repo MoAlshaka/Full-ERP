@@ -2,8 +2,10 @@
 
 namespace App\Modules\Security\Controllers;
 
+use App\Http\Controllers\Concerns\AuthorizesTenantResource;
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Support\TenantContext;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Spatie\Permission\Models\Role;
@@ -14,6 +16,8 @@ use Illuminate\Routing\Controllers\Middleware;
 
 class UserController extends Controller implements HasMiddleware
 {
+    use AuthorizesTenantResource;
+
     public static function middleware(): array
     {
         return [
@@ -25,8 +29,13 @@ class UserController extends Controller implements HasMiddleware
     }
     public function index()
     {
-        $users = User::where('tenant_id', auth()->user()->tenant_id)->get();
-        return view('modules.security.users.index', compact('users'));
+        $users = User::where('tenant_id', TenantContext::id())
+            ->with('roles')
+            ->paginate(15);
+
+        $roles = Role::where('tenant_id', TenantContext::id())->orderBy('name')->get();
+
+        return view('modules.security.users.index', compact('users', 'roles'));
     }
 
     public function create()
@@ -70,6 +79,8 @@ class UserController extends Controller implements HasMiddleware
 
     public function edit(User $user)
     {
+        $this->ensureBelongsToTenant($user);
+
         $roles = Role::where('tenant_id', auth()->user()->tenant_id)->get();
         $permissions = Permission::where('guard_name', 'web')->get();
         $userRoles = $user->roles->pluck('name')->toArray();
@@ -80,6 +91,8 @@ class UserController extends Controller implements HasMiddleware
 
     public function update(Request $request, User $user)
     {
+        $this->ensureBelongsToTenant($user);
+
         $request->validate([
             'name' => 'required|string|max:255',
             'email' => 'required|string|email|max:255|unique:users,email,' . $user->id,
@@ -108,9 +121,7 @@ class UserController extends Controller implements HasMiddleware
     }
     public function destroy(User $user)
     {
-        if ($user->tenant_id != auth()->user()->tenant_id) {
-            abort(403);
-        }
+        $this->ensureBelongsToTenant($user);
 
         if ($user->isOwner()) {
             return back()->with('error', ___('The system owner cannot be deleted.'));

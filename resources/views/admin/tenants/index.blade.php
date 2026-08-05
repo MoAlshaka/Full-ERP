@@ -71,6 +71,7 @@
                             <th class="py-3 px-4 text-muted small text-uppercase">{{ ___('Tenant Name') }}</th>
                             <th class="py-3 px-4 text-muted small text-uppercase">{{ ___('Domain') }}</th>
                             <th class="py-3 px-4 text-muted small text-uppercase text-center">{{ ___('Plan') }}</th>
+                            <th class="py-3 px-4 text-muted small text-uppercase text-center">{{ ___('Subscription') }}</th>
                             <th class="py-3 px-4 text-muted small text-uppercase text-center">{{ ___('Status') }}</th>
                             <th class="py-3 px-4 text-muted small text-uppercase">{{ ___('Created At') }}</th>
                             <th class="py-3 px-4 text-muted small text-uppercase text-right" style="width: 150px">{{ ___('Actions') }}</th>
@@ -95,16 +96,30 @@
                                 <span class="bg-light px-2 py-1 rounded">{{ $tenant->domain }}.erp.com</span>
                             </td>
                             <td class="px-4 text-center">
-                                @php
-                                    $planColor = [
-                                        'basic' => 'info',
-                                        'pro' => 'success',
-                                        'enterprise' => 'purple'
-                                    ][$tenant->plan] ?? 'secondary';
-                                @endphp
-                                <span class="badge badge-soft-{{ $planColor }} badge-pill px-3 py-2">
-                                    <i class="fas fa-gem mr-1 small"></i> {{ ucfirst($tenant->plan) }}
-                                </span>
+                                @if($tenant->plan)
+                                    <span class="badge badge-soft-primary badge-pill px-3 py-2">
+                                        <i class="fas fa-gem mr-1 small"></i> {{ $tenant->plan->name }}
+                                    </span>
+                                    <div class="small text-muted mt-1">
+                                        <i class="fas fa-clock mr-1"></i> {{ $tenant->plan->duration_in_months }} {{ ___('months') }}
+                                    </div>
+                                @else
+                                    <span class="badge badge-secondary">{{ ___('No Plan') }}</span>
+                                @endif
+                            </td>
+                            <td class="px-4 text-center">
+                                @if($tenant->subscription_ends_at)
+                                    @php $isExpired = $tenant->subscription_ends_at->isPast(); @endphp
+                                    <div class="small {{ $isExpired ? 'text-danger' : 'text-success' }}">
+                                        <i class="fas fa-{{ $isExpired ? 'times-circle' : 'check-circle' }} mr-1"></i>
+                                        {{ $isExpired ? ___('Expired') : ___('Active') }}
+                                    </div>
+                                    <div class="small text-muted">
+                                        {{ $tenant->subscription_starts_at?->format('Y-m-d') }} → {{ $tenant->subscription_ends_at->format('Y-m-d') }}
+                                    </div>
+                                @else
+                                    <span class="text-muted small">—</span>
+                                @endif
                             </td>
                             <td class="px-4 text-center">
                                 <div class="d-flex justify-content-center">
@@ -122,14 +137,23 @@
                             </td>
                             <td class="px-4 text-right">
                                 <div class="btn-group">
-                                    <button type="button" class="btn btn-circle btn-circle-info edit-btn mr-2" 
+                                    <button type="button" class="btn btn-circle btn-circle-info edit-btn mr-1" 
                                             data-id="{{ $tenant->id }}"
                                             data-name="{{ $tenant->name }}"
                                             data-domain="{{ $tenant->domain }}"
-                                            data-plan="{{ $tenant->plan }}"
+                                            data-plan-id="{{ $tenant->plan_id }}"
                                             data-status="{{ $tenant->status }}"
                                             title="{{ ___('Edit') }}">
                                         <i class="fas fa-pen"></i>
+                                    </button>
+                                    <button type="button" class="btn btn-circle btn-sm renew-btn mr-1" 
+                                            style="background:#10b981;color:white;"
+                                            data-id="{{ $tenant->id }}"
+                                            data-name="{{ $tenant->name }}"
+                                            data-plan-id="{{ $tenant->plan_id }}"
+                                            data-ends-at="{{ $tenant->subscription_ends_at?->format('Y-m-d') }}"
+                                            title="{{ ___('Renew Subscription') }}">
+                                        <i class="fas fa-sync-alt"></i>
                                     </button>
                                     <button type="button" class="btn btn-circle btn-circle-danger delete-btn" 
                                             data-id="{{ $tenant->id }}"
@@ -156,7 +180,7 @@
         </div>
         @if ($tenants->hasPages())
             <div class="card-footer bg-white border-top py-3 d-flex justify-content-center">
-                {{ $tenants->appends(request()->query())->links() }}
+                {{ $tenants->appends(request()->query())->links('pagination::bootstrap-4') }}
             </div>
         @endif
     </div>
@@ -200,11 +224,12 @@
                             <div class="row">
                                 <div class="col-md-6">
                                     <div class="form-group mb-3">
-                                        <label class="font-weight-600 mb-2">{{ ___('Plan') }}</label>
-                                        <select name="plan" class="form-control form-control-pill select2">
-                                            <option value="basic">Basic</option>
-                                            <option value="pro">Pro</option>
-                                            <option value="enterprise">Enterprise</option>
+                                        <label class="font-weight-600 mb-2">{{ ___('Subscription Plan') }} <span class="text-danger">*</span></label>
+                                        <select name="plan_id" class="form-control form-control-pill select2" required>
+                                            <option value="">-- {{ ___('Select Plan') }} --</option>
+                                            @foreach($plans as $plan)
+                                                <option value="{{ $plan->id }}">{{ $plan->name }} ({{ $plan->duration_in_months }} {{ ___('months') }} - ${{ number_format($plan->price, 2) }})</option>
+                                            @endforeach
                                         </select>
                                     </div>
                                 </div>
@@ -289,10 +314,11 @@
                         <div class="col-md-6">
                             <div class="form-group mb-3">
                                 <label class="font-weight-600 mb-2">{{ ___('Plan Type') }}</label>
-                                <select name="plan" id="edit-plan" class="form-control form-control-pill select2">
-                                    <option value="basic">Basic</option>
-                                    <option value="pro">Pro</option>
-                                    <option value="enterprise">Enterprise</option>
+                                <select name="plan_id" id="edit-plan" class="form-control form-control-pill select2">
+                                    <option value="">-- {{ ___('Select Plan') }} --</option>
+                                    @foreach($plans as $plan)
+                                        <option value="{{ $plan->id }}">{{ $plan->name }} ({{ $plan->duration_in_months }} {{ ___('months') }})</option>
+                                    @endforeach
                                 </select>
                             </div>
                         </div>
@@ -319,7 +345,70 @@
     </div>
 </div>
 
+
+<!-- ============================================================ -->
+<!-- Renew Subscription Modal -->
+<!-- ============================================================ -->
+<div class="modal fade" id="renewModal" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" role="document">
+        <div class="modal-content border-0 shadow-lg" style="border-radius:1.25rem;overflow:hidden;">
+            <div class="modal-header border-0 p-4 text-white" style="background:linear-gradient(135deg,#10b981,#059669);">
+                <h5 class="modal-title font-weight-bold mb-0">
+                    <i class="fas fa-sync-alt mr-2"></i> {{ ___('Renew Subscription') }}
+                </h5>
+                <button type="button" class="close text-white" data-dismiss="modal">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <div class="modal-body p-4">
+                <!-- Tenant Info Banner -->
+                <div class="alert border-0 mb-4" style="background:#ecfdf5;border-left:4px solid #10b981 !important;border-radius:12px;">
+                    <div class="d-flex align-items-center">
+                        <i class="fas fa-building text-success mr-3 fa-lg"></i>
+                        <div>
+                            <div class="font-weight-bold text-dark" id="renew-tenant-name"></div>
+                            <small class="text-muted">{{ ___('Current subscription ends') }}: <strong id="renew-current-end"></strong></small>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Plan Selection -->
+                <div class="form-group mb-3">
+                    <label class="font-weight-600">{{ ___('Select Renewal Plan') }} <span class="text-danger">*</span></label>
+                    <select id="renew-plan-id" class="form-control form-control-pill" required>
+                        <option value="">-- {{ ___('Choose a plan') }} --</option>
+                        @foreach($plans as $plan)
+                            <option value="{{ $plan->id }}"
+                                    data-duration="{{ $plan->duration_in_months }}"
+                                    data-price="{{ $plan->price }}">
+                                {{ $plan->name }} &mdash; {{ $plan->duration_in_months }} {{ ___('months') }} / ${{ number_format($plan->price, 2) }}
+                            </option>
+                        @endforeach
+                    </select>
+                </div>
+
+                <!-- Auto-calculated new end date preview -->
+                <div id="renew-preview" class="d-none p-3 mt-2" style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:12px;">
+                    <div class="text-center">
+                        <div class="text-muted small mb-1">{{ ___('New subscription period') }}:</div>
+                        <div class="font-weight-bold text-success h6" id="renew-preview-dates"></div>
+                        <span class="badge badge-pill mt-1 px-3 py-2 text-white" style="background:#10b981;" id="renew-preview-duration"></span>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer border-0 p-4 bg-white">
+                <button type="button" class="btn btn-light px-4 rounded-pill" data-dismiss="modal">{{ ___('Cancel') }}</button>
+                <button type="button" id="renew-submit-btn" class="btn px-5 rounded-pill shadow text-white font-weight-bold" style="background:#10b981;" disabled>
+                    <span class="btn-text"><i class="fas fa-sync-alt mr-1"></i> {{ ___('Confirm Renewal') }}</span>
+                    <span class="btn-loader d-none ml-2"><i class="fas fa-spinner fa-spin"></i></span>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
 @endsection
+
 
 @push('styles')
 <style>
@@ -432,13 +521,12 @@
             let id = $(this).data('id');
             let name = $(this).data('name');
             let domain = $(this).data('domain');
-            let plan = $(this).data('plan');
-            let status = $(this).data('status');
+            let planId = $(this).data('plan-id');
 
             $('#edit-id').val(id);
             $('#edit-name').val(name);
             $('#edit-domain').val(domain);
-            $('#edit-plan').val(plan).trigger('change');
+            $('#edit-plan').val(planId).trigger('change');
             $('#edit-status').val(status);
             
             $('#edit-tenant-form').attr('action', "{{ url('admin/tenants') }}/" + id);
@@ -543,6 +631,93 @@
                 }
             });
         });
-    });
+        // ---- RENEW SUBSCRIPTION ----
+        let renewTenantId = null;
+        let renewCurrentEndsAt = null;
+
+        $(document).on('click', '.renew-btn', function() {
+            renewTenantId   = $(this).data('id');
+            renewCurrentEndsAt = $(this).data('ends-at');
+            let name        = $(this).data('name');
+
+            $('#renew-tenant-name').text(name);
+            $('#renew-current-end').text(renewCurrentEndsAt || '{{ ___('No active subscription') }}');
+            $('#renew-plan-id').val('').trigger('change');
+            $('#renew-preview').addClass('d-none');
+            $('#renew-submit-btn').prop('disabled', true);
+            $('#renewModal').modal('show');
+        });
+
+        // Preview new dates when plan is selected
+        $('#renew-plan-id').on('change', function() {
+            let duration = parseInt($(this).find(':selected').data('duration'));
+            if (!duration) {
+                $('#renew-preview').addClass('d-none');
+                $('#renew-submit-btn').prop('disabled', true);
+                return;
+            }
+
+            // Smart start: if still active, extend from end; else start today
+            let now = new Date();
+            let currentEnd = renewCurrentEndsAt ? new Date(renewCurrentEndsAt) : null;
+            let startDate = (currentEnd && currentEnd > now) ? currentEnd : now;
+            let endDate = new Date(startDate);
+            endDate.setMonth(endDate.getMonth() + duration);
+
+            let fmt = d => d.toISOString().split('T')[0];
+            $('#renew-preview-dates').text(fmt(startDate) + '  →  ' + fmt(endDate));
+            $('#renew-preview-duration').text(duration + ' {{ ___('months') }}');
+            $('#renew-preview').removeClass('d-none');
+            $('#renew-submit-btn').prop('disabled', false);
+        });
+
+        // Submit renewal
+        $('#renew-submit-btn').on('click', function() {
+            let btn = $(this);
+            let planId = $('#renew-plan-id').val();
+            if (!planId || !renewTenantId) return;
+
+            btn.prop('disabled', true);
+            btn.find('.btn-text').addClass('d-none');
+            btn.find('.btn-loader').removeClass('d-none');
+
+            $.ajax({
+                url: "{{ url('admin/tenants') }}/" + renewTenantId + "/renew",
+                method: 'POST',
+                data: { _token: csrfToken, plan_id: planId },
+                success: function(res) {
+                    if (res.status === 200) {
+                        toastr.success(res.message);
+                        $('#renewModal').modal('hide');
+                        setTimeout(() => location.reload(), 1500);
+                    }
+                },
+                error: function(xhr) {
+                    if (xhr.status === 422) {
+                        $.each(xhr.responseJSON.errors, function(k,v){ toastr.error(v[0]); });
+                    } else {
+                        toastr.error("{{ ___('Failed to renew subscription') }}");
+                    }
+                },
+                complete: function() {
+                    btn.prop('disabled', false);
+                    btn.find('.btn-text').removeClass('d-none');
+                    btn.find('.btn-loader').addClass('d-none');
+                }
+            });
+        });
+
+        // Init select2 inside renewal modal
+        $('#renewModal').on('shown.bs.modal', function() {
+            if (!$('.select2-renew').hasClass('select2-hidden-accessible')) {
+                $('.select2-renew').select2({ theme: 'bootstrap4', width: '100%', dropdownParent: $('#renewModal') });
+                // Re-bind change after select2 init
+                $('.select2-renew').on('change', function() {
+                    $('#renew-plan-id').trigger('change');
+                });
+            }
+        });
+
+        });
 </script>
 @endpush

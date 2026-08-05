@@ -18,6 +18,8 @@
                         <span class="badge badge-secondary py-2 px-3">{{ ___('Draft') }}</span>
                     @elseif($purchase->status === 'completed')
                         <span class="badge badge-success py-2 px-3">{{ ___('Completed') }}</span>
+                    @elseif($purchase->status === 'voided')
+                        <span class="badge badge-dark py-2 px-3">{{ ___('Voided') }}</span>
                     @endif
 
                     @if($purchase->payment_status === 'paid')
@@ -36,6 +38,16 @@
                             <i class="fas fa-check-circle"></i> {{ ___('Complete & Add Stock') }}
                         </button>
                     </form>
+                    @endif
+                    @if($purchase->status === 'completed')
+                        @can('void purchase')
+                        <form action="{{ route('tenant.purchases.void', $purchase) }}" method="POST" class="d-inline mr-2" onsubmit="return confirm('{{ ___('Are you sure you want to void this invoice?') }}')">
+                            @csrf
+                            <button type="submit" class="btn btn-outline-danger" style="border-radius: 50rem;">
+                                <i class="fas fa-ban"></i> {{ ___('Void Invoice') }}
+                            </button>
+                        </form>
+                        @endcan
                     @endif
                     <button onclick="window.print()" class="btn btn-light" style="border-radius: 50rem; border: 1px solid var(--glass-border);">
                         <i class="fas fa-print"></i> {{ ___('Print') }}

@@ -11,19 +11,7 @@ class PurchaseReturn extends Model
 {
     use HasFactory, TenancyTrait, Auditable;
 
-    protected $fillable = [
-        'tenant_id',
-        'supplier_id',
-        'warehouse_id',
-        'original_invoice_id',
-        'date',
-        'return_no',
-        'total_amount',
-        'tax_amount',
-        'discount_amount',
-        'notes',
-        'status',
-    ];
+    protected $guarded = ['id'];
 
     public function tenant()
     {

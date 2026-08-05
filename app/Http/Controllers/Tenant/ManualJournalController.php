@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\JournalEntry;
 use App\Models\Account;
 use App\Models\CostCenter;
+use App\Rules\BelongsToTenant;
 use App\Services\AccountingService;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -22,10 +23,12 @@ class ManualJournalController extends Controller implements HasMiddleware
     }
 
     protected AccountingService $accountingService;
+    protected PeriodLockService $periodLockService;
 
-    public function __construct(AccountingService $accountingService)
+    public function __construct(AccountingService $accountingService, PeriodLockService $periodLockService)
     {
         $this->accountingService = $accountingService;
+        $this->periodLockService = $periodLockService;
     }
 
     public function index(Request $request)
@@ -64,37 +67,20 @@ class ManualJournalController extends Controller implements HasMiddleware
             'description' => 'required|string|max:500',
             'reference_no' => 'nullable|string|max:100',
             'lines' => 'required|array|min:2',
-            'lines.*.account_id' => 'required|exists:accounts,id',
+            'lines.*.account_id' => ['required', new BelongsToTenant('accounts')],
             'lines.*.debit' => 'nullable|numeric|min:0',
             'lines.*.credit' => 'nullable|numeric|min:0',
-            'lines.*.cost_center_id' => 'nullable|exists:cost_centers,id',
+            'lines.*.cost_center_id' => ['nullable', new BelongsToTenant('cost_centers')],
             'lines.*.description' => 'nullable|string|max:255',
         ]);
 
-        // Validate balance
-        $totalDebit = collect($request->lines)->sum(fn($l) => floatval($l['debit'] ?? 0));
-        $totalCredit = collect($request->lines)->sum(fn($l) => floatval($l['credit'] ?? 0));
-
-        if (abs($totalDebit - $totalCredit) > 0.001) {
-            return back()->withInput()->with(
-                'error',
-                ___('Unbalanced entry: Total Debit') . " ({$totalDebit}) ≠ " . ___('Total Credit') . " ({$totalCredit})"
-            );
-        }
-
-        // Validate no zero lines
-        foreach ($request->lines as $i => $line) {
-            $d = floatval($line['debit'] ?? 0);
-            $c = floatval($line['credit'] ?? 0);
-            if ($d == 0 && $c == 0) {
-                return back()->withInput()->with('error', ___('Line') . ' ' . ($i + 1) . ': ' . ___('Debit and Credit cannot both be zero.'));
-            }
-            if ($d > 0 && $c > 0) {
-                return back()->withInput()->with('error', ___('Line') . ' ' . ($i + 1) . ': ' . ___('A line cannot have both Debit and Credit.'));
-            }
+        $validationError = $this->accountingService->validateManualJournalLines($request->lines);
+        if ($validationError) {
+            return back()->withInput()->with('error', $validationError);
         }
 
         try {
+            $this->periodLockService->assertOpen($request->date);
             $items = collect($request->lines)->map(fn($line) => [
                 'account_id'     => $line['account_id'],
                 'debit'          => floatval($line['debit'] ?? 0),
@@ -126,11 +112,12 @@ class ManualJournalController extends Controller implements HasMiddleware
 
     public function destroy(JournalEntry $journal)
     {
-        if ($journal->type !== 'manual') {
-            return back()->with('error', ___('Only manual journal entries can be deleted.'));
+        try {
+            $this->accountingService->deleteManualEntry($journal);
+
+            return redirect()->route('tenant.journal.index')->with('success', ___('Journal entry deleted.'));
+        } catch (\Exception $e) {
+            return back()->with('error', $e->getMessage());
         }
-        $journal->items()->delete();
-        $journal->delete();
-        return redirect()->route('tenant.journal.index')->with('success', ___('Journal entry deleted.'));
     }
 }

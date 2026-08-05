@@ -13,8 +13,8 @@ class ExpenseCategoryController extends Controller implements HasMiddleware
     public static function middleware(): array
     {
         return [
-            new Middleware('permission:view expenses', only: ['index', 'show']),
-            new Middleware('permission:manage accounting', only: ['create', 'store', 'edit', 'update', 'destroy']),
+            new Middleware('permission:view expenses', only: ['index']),
+            new Middleware('permission:manage accounting', only: ['store', 'update', 'destroy', 'toggleStatus']),
         ];
     }
 

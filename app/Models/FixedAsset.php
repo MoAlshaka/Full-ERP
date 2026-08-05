@@ -43,7 +43,9 @@ class FixedAsset extends Model
      */
     public function calculateAccumulatedDepreciation()
     {
-        return $this->depreciationEntries()->sum('amount');
+        $entriesSum = $this->depreciationEntries()->sum('amount');
+
+        return $entriesSum ?: $this->accumulated_depreciation;
     }
 
     /**

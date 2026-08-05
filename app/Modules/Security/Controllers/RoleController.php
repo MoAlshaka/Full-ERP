@@ -2,24 +2,44 @@
 
 namespace App\Modules\Security\Controllers;
 
+use App\Http\Controllers\Concerns\AuthorizesTenantResource;
 use App\Http\Controllers\Controller;
+use App\Models\User;
+use App\Support\TenantContext;
 use Illuminate\Http\Request;
-use Spatie\Permission\Models\Role;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Routing\Controllers\Middleware;
 use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
 
-class RoleController extends Controller
+class RoleController extends Controller implements HasMiddleware
 {
+    use AuthorizesTenantResource;
+
+    public static function middleware(): array
+    {
+        return [
+            new Middleware('permission:view roles', only: ['index']),
+            new Middleware('permission:create roles', only: ['create', 'store']),
+            new Middleware('permission:edit roles', only: ['edit', 'update']),
+            new Middleware('permission:delete roles', only: ['destroy']),
+        ];
+    }
+
     public function index()
     {
-        $roles = Role::where('tenant_id', auth()->user()->tenant_id)
-            ->withCount('permissions')
-            ->get();
+        $roles = Role::where('tenant_id', TenantContext::id())
+            ->withCount(['permissions', 'users'])
+            ->paginate(15);
+
         return view('modules.security.roles.index', compact('roles'));
     }
 
     public function create()
     {
         $permissions = Permission::where('guard_name', 'web')->orderBy('name')->get();
+
         return view('modules.security.roles.create', compact('permissions'));
     }
 
@@ -33,7 +53,7 @@ class RoleController extends Controller
         $role = Role::create([
             'name' => $request->name,
             'tenant_id' => auth()->user()->tenant_id,
-            'guard_name' => 'web'
+            'guard_name' => 'web',
         ]);
 
         if ($request->has('permissions')) {
@@ -49,20 +69,17 @@ class RoleController extends Controller
 
     public function edit(Role $role)
     {
-        if ($role->tenant_id != auth()->user()->tenant_id) {
-            abort(403);
-        }
+        $this->ensureBelongsToTenant($role);
 
         $permissions = Permission::where('guard_name', 'web')->orderBy('name')->get();
         $selectedPermissions = $role->permissions->pluck('name')->toArray();
+
         return view('modules.security.roles.edit', compact('role', 'permissions', 'selectedPermissions'));
     }
 
     public function update(Request $request, Role $role)
     {
-        if ($role->tenant_id != auth()->user()->tenant_id) {
-            abort(403);
-        }
+        $this->ensureBelongsToTenant($role);
 
         $request->validate([
             'name' => 'required|string|max:255|unique:roles,name,' . $role->id . ',id,tenant_id,' . auth()->user()->tenant_id,
@@ -70,7 +87,6 @@ class RoleController extends Controller
         ]);
 
         $role->update(['name' => $request->name]);
-
         $role->syncPermissions($request->permissions ?? []);
 
         if ($request->ajax()) {
@@ -82,11 +98,8 @@ class RoleController extends Controller
 
     public function destroy(Role $role)
     {
-        if ($role->tenant_id != auth()->user()->tenant_id) {
-            abort(403);
-        }
+        $this->ensureBelongsToTenant($role);
 
-        // Check if role is assigned to any users
         if ($role->users()->count() > 0) {
             return back()->with('error', ___('Cannot delete a role that is assigned to active users.'));
         }

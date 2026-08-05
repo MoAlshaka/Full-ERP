@@ -24,6 +24,7 @@ class StandardCOASeeder extends Seeder
                     ['code' => '1102', 'name' => ['ar' => 'البنك', 'en' => 'Bank'], 'type' => 'asset', 'is_group' => false],
                     ['code' => '1103', 'name' => ['ar' => 'حسابات العملاء', 'en' => 'Accounts Receivable'], 'type' => 'asset', 'is_group' => false],
                     ['code' => '1104', 'name' => ['ar' => 'مخزون البضاعة', 'en' => 'Inventory'], 'type' => 'asset', 'is_group' => false],
+                    ['code' => '1105', 'name' => ['ar' => 'ضريبة القيمة المضافة قابلة للاسترداد', 'en' => 'VAT Recoverable'], 'type' => 'asset', 'is_group' => false],
                 ]],
                 ['code' => '1200', 'name' => ['ar' => 'الأصول الثابتة', 'en' => 'Fixed Assets'], 'type' => 'asset', 'is_group' => true],
             ]],
@@ -32,6 +33,7 @@ class StandardCOASeeder extends Seeder
             ['code' => '2000', 'name' => ['ar' => 'الخصوم (الالتزامات)', 'en' => 'Liabilities'], 'type' => 'liability', 'is_group' => true, 'parent_id' => null, 'children' => [
                 ['code' => '2100', 'name' => ['ar' => 'الخصوم المتداولة', 'en' => 'Current Liabilities'], 'type' => 'liability', 'is_group' => true, 'children' => [
                     ['code' => '2101', 'name' => ['ar' => 'حسابات الموردين', 'en' => 'Accounts Payable'], 'type' => 'liability', 'is_group' => false],
+                    ['code' => '2102', 'name' => ['ar' => 'ضريبة القيمة المضافة المستحقة', 'en' => 'VAT Payable'], 'type' => 'liability', 'is_group' => false],
                 ]],
             ]],
 
@@ -56,6 +58,40 @@ class StandardCOASeeder extends Seeder
         ];
 
         self::recursiveSeed($tenantId, $coa, null);
+        self::ensureVatAccountsForTenant($tenantId);
+    }
+
+    /**
+     * Ensure VAT accounts exist for an existing tenant (idempotent).
+     */
+    public static function ensureVatAccountsForTenant($tenantId): void
+    {
+        $currentAssets = Account::where('tenant_id', $tenantId)->where('code', '1100')->first();
+        $currentLiabilities = Account::where('tenant_id', $tenantId)->where('code', '2100')->first();
+
+        if ($currentAssets && !Account::where('tenant_id', $tenantId)->where('code', '1105')->exists()) {
+            Account::create([
+                'tenant_id' => $tenantId,
+                'parent_id' => $currentAssets->id,
+                'code' => '1105',
+                'name' => ['ar' => 'ضريبة القيمة المضافة قابلة للاسترداد', 'en' => 'VAT Recoverable'],
+                'type' => 'asset',
+                'is_group' => false,
+                'status' => true,
+            ]);
+        }
+
+        if ($currentLiabilities && !Account::where('tenant_id', $tenantId)->where('code', '2102')->exists()) {
+            Account::create([
+                'tenant_id' => $tenantId,
+                'parent_id' => $currentLiabilities->id,
+                'code' => '2102',
+                'name' => ['ar' => 'ضريبة القيمة المضافة المستحقة', 'en' => 'VAT Payable'],
+                'type' => 'liability',
+                'is_group' => false,
+                'status' => true,
+            ]);
+        }
     }
 
     private static function recursiveSeed($tenantId, $items, $parentId)

@@ -13,6 +13,7 @@
     <div class="container-fluid">
         <div class="card card-modern">
             <div class="card-body">
+                <x-validation-errors />
                 <form action="{{ route('tenant.units.store') }}" method="POST">
                     @csrf
                     
@@ -54,7 +55,7 @@
 
                     <div class="form-group form-group-modern mt-3">
                         <div class="custom-control custom-switch custom-switch-md">
-                            <input type="checkbox" name="status" class="custom-control-input" id="statusSwitch" checked>
+                            <input type="checkbox" name="status" value="1" class="custom-control-input" id="statusSwitch" checked>
                             <label class="custom-control-label" for="statusSwitch">{{ ___('Active Status') }}</label>
                         </div>
                     </div>

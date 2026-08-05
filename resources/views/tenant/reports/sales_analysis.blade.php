@@ -40,6 +40,12 @@
                             <button type="button" onclick="window.print()" class="btn btn-light" style="border-radius: 50rem; border: 1px solid var(--glass-border);">
                                 <i class="fas fa-print"></i>
                             </button>
+                            <a href="{{ route('tenant.reports.sales-analysis.export-pdf', request()->query()) }}" class="btn btn-danger" style="border-radius: 50rem; border: 1px solid var(--glass-border);">
+                                <i class="fas fa-file-pdf"></i>
+                            </a>
+                            <a href="{{ route('tenant.reports.sales-analysis.export-excel', request()->query()) }}" class="btn btn-success" style="border-radius: 50rem; border: 1px solid var(--glass-border);">
+                                <i class="fas fa-file-excel"></i>
+                            </a>
                         </div>
                     </div>
                 </form>
@@ -182,7 +188,7 @@
 $(function() {
     const reportData = @json($reportData);
     const groupBy = "{{ $groupBy }}";
-    
+
     const labels = reportData.map(item => item.label);
     const totals = reportData.map(item => item.total);
     const counts = reportData.map(item => item.count);

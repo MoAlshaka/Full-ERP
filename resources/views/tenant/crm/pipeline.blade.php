@@ -74,9 +74,11 @@
 <div class="content animate-fade-in">
     <div class="container-fluid">
         <div class="mb-4">
+            @can('manage deals')
             <button class="btn btn-modern-primary" data-toggle="modal" data-target="#addDealModal">
                 <i class="fas fa-plus mr-1"></i> {{ ___('Add New Deal') }}
             </button>
+            @endcan
         </div>
 
         <div class="kanban-board">
@@ -161,8 +163,8 @@
                         <label>{{ ___('Link to Lead (Optional)') }}</label>
                         <select name="lead_id" class="form-control form-control-modern select2">
                             <option value="">-- {{ ___('Choose') }} --</option>
-                            @foreach(\App\Models\Lead::where('tenant_id', Auth::user()->tenant_id)->get() as $l)
-                                <option value="{{ $l->id }}">{{ $l->name }}</option>
+                            @foreach($leads as $lead)
+                                <option value="{{ $lead->id }}">{{ $lead->name }}</option>
                             @endforeach
                         </select>
                     </div>

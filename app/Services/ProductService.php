@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use App\Models\Product;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class ProductService
@@ -47,18 +49,32 @@ class ProductService
      */
     public function getLowStockProducts($limit = null)
     {
-        // Using a subquery in whereRaw to compare stock with reorder_level safely
-        $query = Product::where('status', 1)
-            ->where(function($q) {
-                $q->whereRaw('(SELECT SUM(quantity) FROM inventories WHERE inventories.product_id = products.id) <= products.reorder_level')
-                  ->orWhereRaw('(SELECT SUM(quantity) FROM inventories WHERE inventories.product_id = products.id) IS NULL');
+        // Use subquery to avoid GROUP BY issues with MySQL strict mode
+        $tenantId = auth()->user()->tenant_id;
+
+        $query = Product::withoutGlobalScopes()
+            ->where('status', 1)
+            ->where('tenant_id', $tenantId)
+            ->with(['category', 'brand'])
+            ->get()
+            ->map(function ($product) use ($tenantId) {
+                $totalStock = DB::table('inventories')
+                    ->where('product_id', $product->id)
+                    ->where('tenant_id', $tenantId)
+                    ->sum('quantity');
+
+                $product->total_stock = $totalStock ?? 0;
+                return $product;
             })
-            ->withSum('inventories as total_stock', 'quantity'); // Still load the sum for display
+            ->filter(function ($product) {
+                return $product->total_stock <= $product->reorder_level || $product->total_stock === null;
+            })
+            ->sortBy('total_stock');
 
         if ($limit) {
-            return $query->limit($limit)->get();
+            return $query->take($limit);
         }
 
-        return $query->get();
+        return $query;
     }
 }

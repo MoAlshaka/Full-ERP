@@ -12,7 +12,15 @@ return new class extends Migration
      */
     public function up(): void
     {
-        DB::statement("ALTER TABLE leads MODIFY COLUMN status ENUM('new', 'contacted', 'interested', 'unqualified', 'converted') DEFAULT 'new'");
+        // For SQLite, we need to recreate the table
+        if (DB::connection()->getDriverName() === 'sqlite') {
+            Schema::table('leads', function (Blueprint $table) {
+                $table->string('status')->default('new')->change();
+            });
+        } else {
+            // For MySQL
+            DB::statement("ALTER TABLE leads MODIFY COLUMN status ENUM('new', 'contacted', 'interested', 'unqualified', 'converted') DEFAULT 'new'");
+        }
     }
 
     /**
@@ -20,6 +28,14 @@ return new class extends Migration
      */
     public function down(): void
     {
-        DB::statement("ALTER TABLE leads MODIFY COLUMN status ENUM('new', 'contacted', 'interested', 'unqualified') DEFAULT 'new'");
+        // For SQLite, we need to recreate the table
+        if (DB::connection()->getDriverName() === 'sqlite') {
+            Schema::table('leads', function (Blueprint $table) {
+                $table->string('status')->default('new')->change();
+            });
+        } else {
+            // For MySQL
+            DB::statement("ALTER TABLE leads MODIFY COLUMN status ENUM('new', 'contacted', 'interested', 'unqualified') DEFAULT 'new'");
+        }
     }
 };

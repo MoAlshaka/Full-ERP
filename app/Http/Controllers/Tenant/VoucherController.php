@@ -7,6 +7,7 @@ use App\Models\Voucher;
 use App\Models\Customer;
 use App\Models\Supplier;
 use App\Models\Account;
+use App\Rules\BelongsToTenant;
 use App\Services\VoucherService;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -17,10 +18,8 @@ class VoucherController extends Controller implements HasMiddleware
     public static function middleware(): array
     {
         return [
-            new Middleware('permission:view reports', only: ['index', 'show']),
+            new Middleware('permission:view reports', only: ['index', 'show', 'print']),
             new Middleware('permission:create voucher', only: ['create', 'store']),
-            new Middleware('permission:edit voucher', only: ['edit', 'update']),
-            new Middleware('permission:delete voucher', only: ['destroy']),
         ];
     }
     protected VoucherService $voucherService;
@@ -70,11 +69,11 @@ class VoucherController extends Controller implements HasMiddleware
             'type' => 'required|in:receipt,payment',
             'date' => 'required|date',
             'amount' => 'required|numeric|min:0.01',
-            'safe_account_id' => 'required|exists:accounts,id',
+            'safe_account_id' => ['required', new BelongsToTenant('accounts')],
             'target_type' => 'required|in:customer,supplier,other',
-            'customer_id' => 'required_if:target_type,customer|exists:customers,id',
-            'supplier_id' => 'required_if:target_type,supplier|exists:suppliers,id',
-            'other_account_id' => 'required_if:target_type,other|exists:accounts,id',
+            'customer_id' => ['required_if:target_type,customer', 'nullable', new BelongsToTenant('customers')],
+            'supplier_id' => ['required_if:target_type,supplier', 'nullable', new BelongsToTenant('suppliers')],
+            'other_account_id' => ['required_if:target_type,other', 'nullable', new BelongsToTenant('accounts')],
             'notes' => 'nullable|string',
         ]);
 

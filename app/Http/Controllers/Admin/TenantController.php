@@ -3,8 +3,10 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Plan;
 use App\Models\Tenant;
 use App\Models\User;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -19,7 +21,7 @@ class TenantController extends Controller
      */
     public function index(Request $request)
     {
-        $query = Tenant::query();
+        $query = Tenant::with('plan');
 
         // Search Filter
         if ($request->filled('search')) {
@@ -36,8 +38,9 @@ class TenantController extends Controller
         }
 
         $tenants = $query->orderBy('created_at', 'desc')->paginate(10);
-        
-        return view('admin.tenants.index', compact('tenants'));
+        $plans   = Plan::active()->get();
+
+        return view('admin.tenants.index', compact('tenants', 'plans'));
     }
 
     /**
@@ -46,13 +49,13 @@ class TenantController extends Controller
     public function store(Request $request)
     {
         $validator = Validator::make($request->all(), [
-            'name' => 'required|string|max:255',
-            'domain' => 'required|string|max:255|unique:tenants,domain',
-            'plan' => 'required|in:basic,pro,enterprise',
-            'status' => 'required|in:active,suspended',
+            'name'           => 'required|string|max:255',
+            'domain'         => 'required|string|max:255|unique:tenants,domain',
+            'plan_id'        => 'required|exists:plans,id',
+            'status'         => 'required|in:active,suspended',
             // Admin User Fields
-            'admin_name' => 'required|string|max:255',
-            'admin_email' => 'required|email|unique:users,email',
+            'admin_name'     => 'required|string|max:255',
+            'admin_email'    => 'required|email|unique:users,email',
             'admin_password' => 'required|string|min:8',
         ]);
 
@@ -62,12 +65,19 @@ class TenantController extends Controller
 
         try {
             return DB::transaction(function () use ($request) {
-                // 1. Create Tenant
+                // 1. Determine subscription dates from selected plan
+                $plan   = Plan::findOrFail($request->plan_id);
+                $starts = Carbon::now();
+                $ends   = $starts->copy()->addMonths($plan->duration_in_months);
+
+                // 2. Create Tenant
                 $tenant = Tenant::create([
-                    'name' => $request->name,
-                    'domain' => $request->domain,
-                    'plan' => $request->plan,
-                    'status' => $request->status,
+                    'name'                   => $request->name,
+                    'domain'                 => $request->domain,
+                    'plan_id'                => $plan->id,
+                    'status'                 => $request->status,
+                    'subscription_starts_at' => $starts,
+                    'subscription_ends_at'   => $ends,
                 ]);
 
                 // 2. Set Spatie Team ID for this tenant context
@@ -116,22 +126,34 @@ class TenantController extends Controller
     public function update(Request $request, Tenant $tenant)
     {
         $validator = Validator::make($request->all(), [
-            'name' => 'required|string|max:255',
-            'domain' => 'required|string|max:255|unique:tenants,domain,' . $tenant->id,
-            'plan' => 'required|in:basic,pro,enterprise',
-            'status' => 'required|in:active,suspended',
+            'name'    => 'required|string|max:255',
+            'domain'  => 'required|string|max:255|unique:tenants,domain,' . $tenant->id,
+            'plan_id' => 'required|exists:plans,id',
+            'status'  => 'required|in:active,suspended',
         ]);
 
         if ($validator->fails()) {
             return response()->json(['status' => 422, 'errors' => $validator->errors()], 422);
         }
 
-        $tenant->update($request->all());
+        // Recalculate subscription end date if plan changed
+        $plan = Plan::findOrFail($request->plan_id);
+        $starts = $tenant->subscription_starts_at ?? Carbon::now();
+        $ends   = $starts->copy()->addMonths($plan->duration_in_months);
+
+        $tenant->update([
+            'name'                   => $request->name,
+            'domain'                 => $request->domain,
+            'plan_id'                => $plan->id,
+            'status'                 => $request->status,
+            'subscription_starts_at' => $starts,
+            'subscription_ends_at'   => $ends,
+        ]);
 
         return response()->json([
-            'status' => 200,
+            'status'  => 200,
             'message' => ___('Tenant Updated Successfully'),
-            'data' => $tenant
+            'data'    => $tenant->load('plan'),
         ]);
     }
 
@@ -149,6 +171,50 @@ class TenantController extends Controller
     }
 
     /**
+     * Renew the tenant's subscription.
+     * - If expired  → starts from today.
+     * - If still active → extends from current end date (no loss of remaining days).
+     */
+    public function renew(Request $request, Tenant $tenant)
+    {
+        $validator = Validator::make($request->all(), [
+            'plan_id' => 'required|exists:plans,id',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json(['status' => 422, 'errors' => $validator->errors()], 422);
+        }
+
+        $plan = Plan::findOrFail($request->plan_id);
+
+        // Determine the new start date
+        $now    = Carbon::now();
+        $starts = ($tenant->subscription_ends_at && $tenant->subscription_ends_at->isFuture())
+                    ? $tenant->subscription_ends_at   // Still active → extend from end
+                    : $now;                           // Expired → start fresh from today
+
+        $ends = $starts->copy()->addMonths($plan->duration_in_months);
+
+        $tenant->update([
+            'plan_id'                => $plan->id,
+            'status'                 => 'active',    // Re-activate if suspended
+            'subscription_starts_at' => $starts,
+            'subscription_ends_at'   => $ends,
+        ]);
+
+        return response()->json([
+            'status'  => 200,
+            'message' => ___('Subscription renewed successfully until ') . $ends->format('Y-m-d'),
+            'data'    => [
+                'plan_name'   => $plan->name,
+                'starts_at'   => $starts->format('Y-m-d'),
+                'ends_at'     => $ends->format('Y-m-d'),
+                'new_status'  => $tenant->status,
+            ],
+        ]);
+    }
+
+    /**
      * Toggle the status of the tenant.
      */
     public function toggleStatus(Tenant $tenant)
@@ -157,9 +223,9 @@ class TenantController extends Controller
         $tenant->save();
 
         return response()->json([
-            'status' => 200,
-            'message' => ___('Status Updated Successfully'),
-            'current_status' => $tenant->status
+            'status'         => 200,
+            'message'        => ___('Status Updated Successfully'),
+            'current_status' => $tenant->status,
         ]);
     }
 }

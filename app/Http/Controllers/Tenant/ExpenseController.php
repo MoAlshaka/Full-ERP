@@ -5,10 +5,13 @@ namespace App\Http\Controllers\Tenant;
 use App\Http\Controllers\Controller;
 use App\Models\Expense;
 use App\Models\ExpenseCategory;
+use App\Rules\BelongsToTenant;
+use App\Services\ExpenseService;
+use App\Support\TenantContext;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
-use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 
 class ExpenseController extends Controller implements HasMiddleware
 {
@@ -17,24 +20,27 @@ class ExpenseController extends Controller implements HasMiddleware
         return [
             new Middleware('permission:view expenses', only: ['index', 'show']),
             new Middleware('permission:create expenses', only: ['create', 'store']),
-            new Middleware('permission:edit expenses', only: ['edit', 'update']),
             new Middleware('permission:delete expenses', only: ['destroy']),
         ];
     }
+
+    public function __construct(
+        protected ExpenseService $expenseService
+    ) {}
 
     public function index(Request $request)
     {
         $query = Expense::with(['category', 'user'])->latest();
 
-        if ($request->has('category_id') && $request->category_id != '') {
+        if ($request->filled('category_id')) {
             $query->where('expense_category_id', $request->category_id);
         }
 
-        if ($request->has('start_date') && $request->start_date != '') {
+        if ($request->filled('start_date')) {
             $query->whereDate('date', '>=', $request->start_date);
         }
 
-        if ($request->has('end_date') && $request->end_date != '') {
+        if ($request->filled('end_date')) {
             $query->whereDate('date', '<=', $request->end_date);
         }
 
@@ -47,34 +53,35 @@ class ExpenseController extends Controller implements HasMiddleware
     public function create()
     {
         $categories = ExpenseCategory::where('status', 1)->get();
-        // Generate next ref number
-        $lastE = Expense::latest('id')->first();
-        $nextId = $lastE ? $lastE->id + 1 : 1;
-        $refNumber = 'EXP-' . str_pad($nextId, 6, '0', STR_PAD_LEFT);
+        $refNumber = $this->expenseService->nextReferenceNumber();
 
         return view('tenant.accounting.expenses.create', compact('categories', 'refNumber'));
     }
 
     public function store(Request $request)
     {
-        $request->validate([
-            'expense_category_id' => 'required|exists:expense_categories,id',
-            'reference_number' => 'required|unique:expenses,reference_number',
+        $tenantId = TenantContext::id();
+
+        $validated = $request->validate([
+            'expense_category_id' => ['required', new BelongsToTenant('expense_categories')],
+            'reference_number' => [
+                'nullable',
+                'string',
+                'max:255',
+                Rule::unique('expenses', 'reference_number')->where(fn ($query) => $query->where('tenant_id', $tenantId)),
+            ],
             'date' => 'required|date',
             'amount' => 'required|numeric|min:0.01',
             'payment_method' => 'nullable|string',
             'notes' => 'nullable|string',
-            'attachment' => 'nullable|file|mimes:pdf,jpg,jpeg,png|max:2048'
+            'attachment' => 'nullable|file|mimes:pdf,jpg,jpeg,png|max:2048',
         ]);
 
-        $data = $request->except('attachment');
-        $data['user_id'] = auth()->id();
-
-        if ($request->hasFile('attachment')) {
-            $data['attachment'] = $request->file('attachment')->store('expenses', 'public');
-        }
-
-        Expense::create($data);
+        $this->expenseService->createExpense(
+            $validated,
+            $request->file('attachment'),
+            $tenantId
+        );
 
         return redirect()->route('tenant.expenses.index')->with('success', ___('Expense recorded successfully.'));
     }
@@ -86,11 +93,8 @@ class ExpenseController extends Controller implements HasMiddleware
 
     public function destroy(Expense $expense)
     {
-        if ($expense->attachment) {
-            Storage::disk('public')->delete($expense->attachment);
-        }
+        $this->expenseService->deleteExpense($expense);
 
-        $expense->delete();
         return redirect()->route('tenant.expenses.index')->with('success', ___('Expense deleted successfully.'));
     }
 }

@@ -4,11 +4,12 @@ namespace App\Models;
 
 use App\Traits\Auditable;
 use App\Traits\TenancyTrait;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
 class RecurringInvoice extends Model
 {
-    use TenancyTrait, Auditable;
+    use HasFactory, TenancyTrait, Auditable;
 
     protected $guarded = ['id'];
 
@@ -45,10 +46,12 @@ class RecurringInvoice extends Model
      */
     public function shouldGenerateToday()
     {
-        return $this->is_active && 
-               $this->next_invoice_date && 
-               $this->next_invoice_date <= now()->format('Y-m-d') &&
-               (!$this->end_date || $this->next_invoice_date <= $this->end_date);
+        $today = now()->startOfDay();
+
+        return $this->is_active &&
+            $this->next_invoice_date &&
+            $this->next_invoice_date->lte($today) &&
+            (!$this->end_date || $this->next_invoice_date->lte($this->end_date));
     }
 
     /**
@@ -57,7 +60,7 @@ class RecurringInvoice extends Model
     public function calculateNextDate()
     {
         $currentDate = $this->next_invoice_date ?? $this->start_date;
-        
+
         switch ($this->frequency) {
             case 'daily':
                 return now()->parse($currentDate)->addDay();

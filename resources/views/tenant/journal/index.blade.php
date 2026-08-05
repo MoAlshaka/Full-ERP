@@ -73,18 +73,20 @@
                                 </td>
                                 <td class="text-muted small">{{ $entry->user?->name ?? '-' }}</td>
                                 <td class="text-right">
-                                    <div class="btn-group">
-                                        <a href="{{ route('tenant.journal.show', $entry->id) }}" class="btn btn-circle btn-circle-info mx-1" title="{{ ___('View') }}">
-                                            <i class="fas fa-eye"></i>
-                                        </a>
-                                        <form action="{{ route('tenant.journal.destroy', $entry->id) }}" method="POST" style="display:inline;" onsubmit="return confirm('{{ ___('Are you sure? This cannot be undone!') }}');">
-                                            @csrf
-                                            @method('DELETE')
-                                            <button type="submit" class="btn btn-circle btn-circle-danger mx-1" title="{{ ___('Delete') }}">
-                                                <i class="fas fa-trash-alt"></i>
-                                            </button>
-                                        </form>
-                                    </div>
+                                        <div class="btn-group">
+                                            <a href="{{ route('tenant.journal.show', $entry->id) }}" class="btn btn-circle btn-circle-info mx-1" title="{{ ___('View') }}">
+                                                <i class="fas fa-eye"></i>
+                                            </a>
+                                            @can('manage accounting')
+                                            <form action="{{ route('tenant.journal.destroy', $entry->id) }}" method="POST" style="display:inline;" onsubmit="return confirm('{{ ___('Are you sure? This cannot be undone!') }}');">
+                                                @csrf
+                                                @method('DELETE')
+                                                <button type="submit" class="btn btn-circle btn-circle-danger mx-1" title="{{ ___('Delete') }}">
+                                                    <i class="fas fa-trash-alt"></i>
+                                                </button>
+                                            </form>
+                                            @endcan
+                                        </div>
                                 </td>
                             </tr>
                             @empty

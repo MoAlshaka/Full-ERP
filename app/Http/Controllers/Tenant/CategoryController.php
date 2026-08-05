@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Tenant;
 
 use App\Http\Controllers\Controller;
 use App\Models\Category;
+use App\Rules\BelongsToTenant;
 use Illuminate\Http\Request;
 
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -44,7 +45,7 @@ class CategoryController extends Controller implements HasMiddleware
             'name' => 'required|array',
             'name.en' => 'required|string|max:255',
             'name.ar' => 'required|string|max:255',
-            'parent_id' => 'nullable|exists:categories,id',
+            'parent_id' => ['nullable', new BelongsToTenant('categories')],
             'status' => 'required|boolean'
         ]);
 
@@ -71,7 +72,7 @@ class CategoryController extends Controller implements HasMiddleware
             'name' => 'required|array',
             'name.en' => 'required|string|max:255',
             'name.ar' => 'required|string|max:255',
-            'parent_id' => 'nullable|exists:categories,id',
+            'parent_id' => ['nullable', new BelongsToTenant('categories')],
             'status' => 'required|boolean'
         ]);
 

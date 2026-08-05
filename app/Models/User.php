@@ -23,18 +23,11 @@ class User extends Authenticatable
     }
 
     /**
-     * The attributes that are mass assignable.
+     * The attributes that aren't mass assignable.
      *
      * @var list<string>
      */
-    protected $fillable = [
-        'name',
-        'email',
-        'password',
-        'tenant_id',
-        'is_owner',
-        'avatar',
-    ];
+    protected $guarded = ['id'];
 
     public function getAvatarUrlAttribute()
     {
@@ -71,6 +64,7 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'is_owner' => 'boolean',
         ];
     }
 }

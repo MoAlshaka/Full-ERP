@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class SalesInvoiceItem extends Model
 {
+
     protected $guarded = ['id'];
 
     public function invoice()

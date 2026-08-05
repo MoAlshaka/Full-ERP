@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use App\Models\Tenant;
+use Illuminate\Support\Facades\Auth;
 use Tests\TestCase;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\Models\Permission;
@@ -31,11 +32,17 @@ class DataMigrationTest extends TestCase
 
         // 3. Create permissions
         $permissions = [
-            'view inventory', 'manage products',
-            'view sales', 'manage customers'
+            'view inventory',
+            'manage products',
+            'view sales',
+            'manage customers'
         ];
         foreach ($permissions as $perm) {
-            Permission::firstOrCreate(['name' => $perm, 'guard_name' => 'web']);
+            Permission::firstOrCreate([
+                'name' => $perm,
+                'guard_name' => 'web',
+                'team_id' => $tenant->id,
+            ]);
         }
 
         // 4. Create role and assign permissions
@@ -50,35 +57,43 @@ class DataMigrationTest extends TestCase
             'tenant_id' => $tenant->id,
         ]);
         $user->assignRole($role);
+        Auth::login($user);
+        $this->withoutMiddleware([
+            \Mcamara\LaravelLocalization\Middleware\LocaleSessionRedirect::class,
+            \Mcamara\LaravelLocalization\Middleware\LaravelLocalizationRedirectFilter::class,
+        ]);
 
         // 6. Test Products Export
-        $response = $this->actingAs($user)
+        $response = $this->actingAs($user, 'web')
+            ->withSession(['locale' => app()->getLocale()])
             ->get(route('tenant.products.export'));
-            
+
         $response->assertStatus(200);
         $this->assertTrue(
             str_contains($response->headers->get('Content-Disposition'), 'attachment')
         );
 
         // 7. Test Products Template Download
-        $templateResponse = $this->actingAs($user)
+        $templateResponse = $this->actingAs($user, 'web')
+            ->withSession(['locale' => app()->getLocale()])
             ->get(route('tenant.products.import.template'));
-            
         $templateResponse->assertStatus(200);
 
         // 8. Test Customers Export
-        $customerExportResponse = $this->actingAs($user)
+        $customerExportResponse = $this->actingAs($user, 'web')
+            ->withSession(['locale' => app()->getLocale()])
             ->get(route('tenant.customers.export'));
-            
+
         $customerExportResponse->assertStatus(200);
         $this->assertTrue(
             str_contains($customerExportResponse->headers->get('Content-Disposition'), 'attachment')
         );
 
         // 9. Test Customers Template Download
-        $customerTemplateResponse = $this->actingAs($user)
+        $customerTemplateResponse = $this->actingAs($user, 'web')
+            ->withSession(['locale' => app()->getLocale()])
             ->get(route('tenant.customers.import.template'));
-            
+
         $customerTemplateResponse->assertStatus(200);
     }
 }

@@ -18,9 +18,11 @@
             <div class="card-modern-header">
                 <span><i class="fas fa-users mr-2 text-primary"></i> {{ ___('Authorized Personnel') }}</span>
                 <div class="card-tools">
+                    @can('create users')
                     <a href="{{ route('tenant.users.create') }}" class="btn-modern-primary py-2 px-3" style="font-size: 0.9rem;">
                         <i class="fas fa-plus"></i> {{ ___('Add New User') }}
                     </a>
+                    @endcan
                 </div>
             </div>
             
@@ -79,9 +81,12 @@
                                     </span>
                                 </td>
                                 <td class="px-4 py-4 text-right">
+                                    @can('edit users')
                                     <a href="{{ route('tenant.users.edit', $user->id) }}" class="btn btn-light btn-sm rounded-circle p-2 mx-1 shadow-sm" title="{{ ___('Edit User') }}">
                                         <i class="fas fa-pencil-alt text-info"></i>
                                     </a>
+                                    @endcan
+                                    @can('delete users')
                                     @if(!$user->isOwner())
                                     <form action="{{ route('tenant.users.destroy', $user->id) }}" method="POST" class="d-inline-block">
                                         @csrf
@@ -91,6 +96,7 @@
                                         </button>
                                     </form>
                                     @endif
+                                    @endcan
                                 </td>
                             </tr>
                             @empty
@@ -105,6 +111,9 @@
                             @endforelse
                         </tbody>
                     </table>
+                </div>
+                <div class="p-3 d-flex justify-content-center">
+                    {{ $users->links('pagination::bootstrap-4') }}
                 </div>
             </div>
         </div>

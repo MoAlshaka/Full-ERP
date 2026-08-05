@@ -10,10 +10,14 @@ use Mcamara\LaravelLocalization\Facades\LaravelLocalization;
 use Illuminate\Support\Facades\Artisan;
 
 Route::get('/clear-cache', function () {
+    if (!app()->environment('local')) {
+        abort(404);
+    }
+
     Artisan::call('optimize:clear');
 
     return 'Cache cleared';
-});
+})->middleware('auth:admin');
 
 Route::group(
     [
@@ -31,9 +35,14 @@ Route::group(
                 Route::get('/dashboard', [AdminDashboard::class, 'index'])->name('dashboard');
                 Route::post('/logout', [App\Http\Controllers\Admin\AuthController::class, 'logout'])->name('logout');
 
+                // Subscription Plans Management
+                Route::resource('plans', \App\Http\Controllers\Admin\PlanController::class)->except(['create', 'edit', 'show']);
+                Route::post('plans/{plan}/toggle-status', [\App\Http\Controllers\Admin\PlanController::class, 'toggleStatus'])->name('plans.toggle-status');
+
                 // Tenants Management
                 Route::resource('tenants', \App\Http\Controllers\Admin\TenantController::class);
                 Route::post('tenants/{tenant}/toggle-status', [\App\Http\Controllers\Admin\TenantController::class, 'toggleStatus'])->name('tenants.toggle-status');
+                Route::post('tenants/{tenant}/renew', [\App\Http\Controllers\Admin\TenantController::class, 'renew'])->name('tenants.renew');
             });
         });
 
@@ -51,19 +60,19 @@ Route::group(
                 Route::resource('units', \App\Http\Controllers\Tenant\UnitController::class);
                 Route::post('units/{unit}/toggle-status', [\App\Http\Controllers\Tenant\UnitController::class, 'toggleStatus'])->name('units.toggle-status');
 
-                Route::resource('categories', \App\Http\Controllers\Tenant\CategoryController::class);
+                Route::resource('categories', \App\Http\Controllers\Tenant\CategoryController::class)->except(['create']);
                 Route::post('categories/{category}/toggle-status', [\App\Http\Controllers\Tenant\CategoryController::class, 'toggleStatus'])->name('categories.toggle-status');
 
-                Route::resource('brands', \App\Http\Controllers\Tenant\BrandController::class);
+                Route::resource('brands', \App\Http\Controllers\Tenant\BrandController::class)->except(['create']);
                 Route::post('brands/{brand}/toggle-status', [\App\Http\Controllers\Tenant\BrandController::class, 'toggleStatus'])->name('brands.toggle-status');
 
-                Route::resource('warehouses', \App\Http\Controllers\Tenant\WarehouseController::class);
+                Route::resource('warehouses', \App\Http\Controllers\Tenant\WarehouseController::class)->except(['create']);
                 Route::post('warehouses/{warehouse}/toggle-status', [\App\Http\Controllers\Tenant\WarehouseController::class, 'toggleStatus'])->name('warehouses.toggle-status');
 
                 Route::get('products/export', [\App\Http\Controllers\Tenant\ProductController::class, 'export'])->name('products.export');
                 Route::get('products/import/template', [\App\Http\Controllers\Tenant\ProductController::class, 'importTemplate'])->name('products.import.template');
                 Route::post('products/import', [\App\Http\Controllers\Tenant\ProductController::class, 'import'])->name('products.import');
-                Route::resource('products', \App\Http\Controllers\Tenant\ProductController::class);
+                Route::resource('products', \App\Http\Controllers\Tenant\ProductController::class)->except(['create']);
                 Route::post('products/{product}/toggle-status', [\App\Http\Controllers\Tenant\ProductController::class, 'toggleStatus'])->name('products.toggle-status');
                 Route::get('products/barcode/print', [\App\Http\Controllers\Tenant\ProductController::class, 'printBarcode'])->name('products.barcode.print');
                 Route::post('products/barcode/generate', [\App\Http\Controllers\Tenant\ProductController::class, 'generateBarcode'])->name('products.generate-barcode');
@@ -81,17 +90,18 @@ Route::group(
                 Route::post('adjustments', [\App\Http\Controllers\Tenant\StockAdjustmentController::class, 'store'])->name('adjustments.store');
 
                 // Stock Transfers
-                Route::resource('transfers', \App\Http\Controllers\Tenant\StockTransferController::class);
+                Route::resource('transfers', \App\Http\Controllers\Tenant\StockTransferController::class)->only(['index', 'store']);
 
                 // Purchases & Suppliers
-                Route::resource('suppliers', \App\Http\Controllers\Tenant\SupplierController::class);
+                Route::resource('suppliers', \App\Http\Controllers\Tenant\SupplierController::class)->except(['create', 'show']);
                 Route::post('suppliers/{supplier}/toggle-status', [\App\Http\Controllers\Tenant\SupplierController::class, 'toggleStatus'])->name('suppliers.toggle-status');
 
-                Route::resource('purchases', \App\Http\Controllers\Tenant\PurchaseController::class);
+                Route::resource('purchases', \App\Http\Controllers\Tenant\PurchaseController::class)->only(['index', 'create', 'store', 'show']);
                 Route::post('purchases/{purchase}/complete', [\App\Http\Controllers\Tenant\PurchaseController::class, 'complete'])->name('purchases.complete');
-                Route::resource('purchase-orders', \App\Http\Controllers\Tenant\PurchaseOrderController::class);
+                Route::post('purchases/{purchase}/void', [\App\Http\Controllers\Tenant\PurchaseController::class, 'void'])->name('purchases.void');
+                Route::resource('purchase-orders', \App\Http\Controllers\Tenant\PurchaseOrderController::class)->only(['index', 'create', 'store', 'show', 'destroy']);
 
-                Route::resource('purchase-returns', \App\Http\Controllers\Tenant\PurchaseReturnController::class);
+                Route::resource('purchase-returns', \App\Http\Controllers\Tenant\PurchaseReturnController::class)->only(['index', 'create', 'store', 'show']);
 
                 // Sales & Customers
                 Route::resource('delegates', \App\Http\Controllers\Tenant\DelegateController::class);
@@ -100,16 +110,18 @@ Route::group(
                 Route::get('customers/export', [\App\Http\Controllers\Tenant\CustomerController::class, 'export'])->name('customers.export');
                 Route::get('customers/import/template', [\App\Http\Controllers\Tenant\CustomerController::class, 'importTemplate'])->name('customers.import.template');
                 Route::post('customers/import', [\App\Http\Controllers\Tenant\CustomerController::class, 'import'])->name('customers.import');
-                Route::resource('customers', \App\Http\Controllers\Tenant\CustomerController::class);
+                Route::resource('customers', \App\Http\Controllers\Tenant\CustomerController::class)->except(['create', 'show']);
                 Route::post('customers/{customer}/toggle-status', [\App\Http\Controllers\Tenant\CustomerController::class, 'toggleStatus'])->name('customers.toggle-status');
 
-                Route::resource('sales', \App\Http\Controllers\Tenant\SalesController::class);
+                Route::resource('sales', \App\Http\Controllers\Tenant\SalesController::class)->only(['index', 'create', 'store', 'show']);
                 Route::post('sales/{sale}/complete', [\App\Http\Controllers\Tenant\SalesController::class, 'complete'])->name('sales.complete');
+                Route::post('sales/{sale}/void', [\App\Http\Controllers\Tenant\SalesController::class, 'void'])->name('sales.void');
 
-                Route::resource('sales-returns', \App\Http\Controllers\Tenant\SalesReturnController::class);
+                Route::resource('sales-returns', \App\Http\Controllers\Tenant\SalesReturnController::class)->only(['index', 'create', 'store', 'show']);
 
                 // Quotations
                 Route::resource('quotations', \App\Http\Controllers\Tenant\QuotationController::class);
+                Route::post('quotations/{quotation}/convert', [\App\Http\Controllers\Tenant\QuotationController::class, 'convert'])->name('quotations.convert');
 
                 // POS (Point of Sale)
                 Route::get('pos', [\App\Http\Controllers\Tenant\POSController::class, 'index'])->name('pos.index');
@@ -130,9 +142,9 @@ Route::group(
                 Route::post('cost-centers/{cost_center}/toggle-status', [\App\Http\Controllers\Tenant\CostCenterController::class, 'toggleStatus'])->name('cost-centers.toggle-status');
 
                 // Expenses
-                Route::resource('expense-categories', \App\Http\Controllers\Tenant\ExpenseCategoryController::class);
+                Route::resource('expense-categories', \App\Http\Controllers\Tenant\ExpenseCategoryController::class)->only(['index', 'store', 'update', 'destroy']);
                 Route::post('expense-categories/{expense_category}/toggle-status', [\App\Http\Controllers\Tenant\ExpenseCategoryController::class, 'toggleStatus'])->name('expense-categories.toggle-status');
-                Route::resource('expenses', \App\Http\Controllers\Tenant\ExpenseController::class);
+                Route::resource('expenses', \App\Http\Controllers\Tenant\ExpenseController::class)->only(['index', 'create', 'store', 'show', 'destroy']);
 
                 // Manual Journal Entries
                 Route::resource('journal', \App\Http\Controllers\Tenant\ManualJournalController::class)->only(['index', 'create', 'store', 'show', 'destroy']);
@@ -146,14 +158,21 @@ Route::group(
                     Route::get('aging-payable', [\App\Http\Controllers\Tenant\AgingReportController::class, 'payable'])->name('aging-payable');
                     Route::get('inventory-movement', [\App\Http\Controllers\Tenant\InventoryReportController::class, 'movement'])->name('inventory-movement');
                     Route::get('sales-analysis', [\App\Http\Controllers\Tenant\SalesReportController::class, 'index'])->name('sales-analysis');
+                    Route::get('tax', [\App\Http\Controllers\Tenant\TaxReportController::class, 'index'])->name('tax');
+
+                    // Export routes
+                    Route::get('sales-analysis/export-pdf', [\App\Http\Controllers\Tenant\SalesReportController::class, 'exportPDF'])->name('sales-analysis.export-pdf');
+                    Route::get('sales-analysis/export-excel', [\App\Http\Controllers\Tenant\SalesReportController::class, 'exportExcel'])->name('sales-analysis.export-excel');
+                    Route::get('inventory-movement/export-pdf', [\App\Http\Controllers\Tenant\InventoryReportController::class, 'exportPDF'])->name('inventory-movement.export-pdf');
+                    Route::get('inventory-movement/export-excel', [\App\Http\Controllers\Tenant\InventoryReportController::class, 'exportExcel'])->name('inventory-movement.export-excel');
                 });
 
                 // Vouchers
-                Route::resource('vouchers', \App\Http\Controllers\Tenant\VoucherController::class);
+                Route::resource('vouchers', \App\Http\Controllers\Tenant\VoucherController::class)->only(['index', 'create', 'store', 'show']);
                 Route::get('vouchers/{voucher}/print', [\App\Http\Controllers\Tenant\VoucherController::class, 'print'])->name('vouchers.print');
 
                 // Money Transfers
-                Route::resource('money-transfers', \App\Http\Controllers\Tenant\MoneyTransferController::class);
+                Route::resource('money-transfers', \App\Http\Controllers\Tenant\MoneyTransferController::class)->only(['index', 'create', 'store']);
 
                 // CRM
                 Route::group(['prefix' => 'crm', 'as' => 'crm.'], function () {
@@ -179,6 +198,9 @@ Route::group(
 
                     Route::get('employees', [\App\Http\Controllers\Tenant\HRController::class, 'employeesIndex'])->name('employees.index');
                     Route::post('employees', [\App\Http\Controllers\Tenant\HRController::class, 'employeesStore'])->name('employees.store');
+                    Route::get('employees/{employee}/edit', [\App\Http\Controllers\Tenant\HRController::class, 'employeesEdit'])->name('employees.edit');
+                    Route::put('employees/{employee}', [\App\Http\Controllers\Tenant\HRController::class, 'employeesUpdate'])->name('employees.update');
+                    Route::delete('employees/{employee}', [\App\Http\Controllers\Tenant\HRController::class, 'employeesDestroy'])->name('employees.destroy');
 
                     Route::get('attendance', [\App\Http\Controllers\Tenant\HRController::class, 'attendanceIndex'])->name('attendance.index');
                     Route::post('attendance', [\App\Http\Controllers\Tenant\HRController::class, 'attendanceStore'])->name('attendance.store');

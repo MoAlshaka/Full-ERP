@@ -23,7 +23,7 @@ return new class extends Migration
             $table->decimal('tax_amount', 15, 2)->default(0);
             $table->decimal('total_amount', 15, 2)->default(0);
             $table->text('notes')->nullable();
-            $table->enum('status', ['draft', 'sent', 'accepted', 'rejected'])->default('draft');
+            $table->string('status')->default('draft');
             $table->timestamps();
 
             $table->index('tenant_id');

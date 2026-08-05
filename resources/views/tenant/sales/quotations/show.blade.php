@@ -23,10 +23,25 @@
                         <span class="badge badge-success py-2 px-3">{{ ___('Accepted') }}</span>
                     @elseif($quotation->status === 'rejected')
                         <span class="badge badge-danger py-2 px-3">{{ ___('Rejected') }}</span>
+                    @elseif($quotation->status === 'converted')
+                        <span class="badge badge-info py-2 px-3">{{ ___('Converted') }}</span>
                     @endif
                 </div>
-                <div class="d-flex gap-2">
-                    @can('manage sales')
+                <div class="d-flex gap-2 align-items-center flex-wrap">
+                    @if(in_array($quotation->status, ['sent', 'accepted']))
+                        @can('create quotations')
+                        <button type="button" class="btn btn-success mr-2" style="border-radius: 50rem;" data-toggle="modal" data-target="#convertModal">
+                            <i class="fas fa-exchange-alt"></i> {{ ___('Convert to Invoice') }}
+                        </button>
+                        @endcan
+                    @endif
+                    @if($quotation->salesInvoice)
+                        <a href="{{ route('tenant.sales.show', $quotation->salesInvoice) }}" class="btn btn-info mr-2" style="border-radius: 50rem;">
+                            <i class="fas fa-file-invoice"></i> {{ ___('View Invoice') }}
+                        </a>
+                    @endif
+                    @can('edit quotations')
+                    @if($quotation->status !== 'converted')
                     <form action="{{ route('tenant.quotations.update', $quotation) }}" method="POST" class="d-inline mr-2">
                         @csrf
                         @method('PUT')
@@ -37,6 +52,10 @@
                             <option value="rejected" {{ $quotation->status === 'rejected' ? 'selected' : '' }}>{{ ___('Mark as Rejected') }}</option>
                         </select>
                     </form>
+                    <a href="{{ route('tenant.quotations.edit', $quotation) }}" class="btn btn-warning mr-2" style="border-radius: 50rem;">
+                        <i class="fas fa-edit"></i> {{ ___('Edit') }}
+                    </a>
+                    @endif
                     @endcan
                     <button onclick="window.print()" class="btn btn-light" style="border-radius: 50rem; border: 1px solid var(--glass-border);">
                         <i class="fas fa-print"></i> {{ ___('Print') }}
@@ -165,6 +184,53 @@
         </div>
     </div>
 </div>
+
+@if(in_array($quotation->status, ['sent', 'accepted']))
+<div class="modal fade no-print" id="convertModal" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" role="document">
+        <div class="modal-content" style="border-radius: var(--radius-lg);">
+            <form action="{{ route('tenant.quotations.convert', $quotation) }}" method="POST">
+                @csrf
+                <div class="modal-header border-bottom-0">
+                    <h5 class="modal-title font-weight-bold">{{ ___('Convert to Invoice') }}</h5>
+                    <button type="button" class="close" data-dismiss="modal"><span>&times;</span></button>
+                </div>
+                <div class="modal-body">
+                    <div class="form-group form-group-modern">
+                        <label>{{ ___('Warehouse') }} <span class="text-danger">*</span></label>
+                        <select name="warehouse_id" class="form-control form-control-modern" required>
+                            <option value="">-- {{ ___('Select Warehouse') }} --</option>
+                            @foreach($warehouses as $warehouse)
+                                <option value="{{ $warehouse->id }}">{{ $warehouse->name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="form-group form-group-modern">
+                        <label>{{ ___('Payment Method') }} <span class="text-danger">*</span></label>
+                        <select name="payment_method" class="form-control form-control-modern" required>
+                            <option value="cash">{{ ___('Cash') }}</option>
+                            <option value="credit">{{ ___('Credit') }}</option>
+                            <option value="bank">{{ ___('Bank') }}</option>
+                        </select>
+                    </div>
+                    <div class="form-group form-group-modern">
+                        <label>{{ ___('Paid Amount') }}</label>
+                        <input type="number" step="0.001" min="0" name="paid_amount" class="form-control form-control-modern" value="0">
+                    </div>
+                    <div class="form-group form-group-modern">
+                        <label>{{ ___('Invoice Date') }}</label>
+                        <input type="date" name="date" class="form-control form-control-modern" value="{{ date('Y-m-d') }}">
+                    </div>
+                </div>
+                <div class="modal-footer border-top-0">
+                    <button type="button" class="btn btn-light" data-dismiss="modal">{{ ___('Cancel') }}</button>
+                    <button type="submit" class="btn btn-success">{{ ___('Convert') }}</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+@endif
 @endsection
 
 @push('styles')

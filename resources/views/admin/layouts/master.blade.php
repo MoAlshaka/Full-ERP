@@ -17,9 +17,8 @@
                         <div class="col-sm-6">
                             <h1 class="m-0 text-dark">@yield('page_title', ___('Dashboard'))</h1>
                         </div><!-- /.col -->
-                        <div
-                            class="col-sm-6 d-flex {{ app()->getLocale() == 'ar' ? 'justify-content-start' : 'justify-content-end' }}">
-                            <ol class="breadcrumb bg-transparent p-0 m-0">
+                        <div class="col-sm-6">
+                            <ol class="breadcrumb bg-transparent p-0 m-0 float-sm-right">
                                 <li class="breadcrumb-item"><a
                                         href="{{ route('admin.dashboard') }}">{{ ___('Home') }}</a></li>
                                 @yield('breadcrumb')

@@ -51,8 +51,8 @@
                 </div>
             </div>
             @if($transfers->hasPages())
-            <div class="card-footer bg-white">
-                {{ $transfers->links() }}
+            <div class="card-footer bg-white border-top-0 d-flex justify-content-center">
+                {{ $transfers->links('pagination::bootstrap-4') }}
             </div>
             @endif
         </div>

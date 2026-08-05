@@ -26,6 +26,8 @@ class SettingsController extends Controller implements HasMiddleware
             'company_phone' => TenantSetting::get('company_phone', ''),
             'company_address' => TenantSetting::get('company_address', ''),
             'currency' => TenantSetting::get('currency', 'EGP'),
+            'tax_rate' => TenantSetting::get('tax_rate', '0'),
+            'fiscal_lock_date' => TenantSetting::get('fiscal_lock_date', ''),
         ];
 
         return view('tenant.settings.index', compact('settings'));
@@ -39,10 +41,12 @@ class SettingsController extends Controller implements HasMiddleware
             'company_phone' => 'nullable|string',
             'company_address' => 'nullable|string',
             'currency' => 'required|string|max:10',
+            'tax_rate' => 'nullable|numeric|min:0|max:100',
+            'fiscal_lock_date' => 'nullable|date',
         ]);
 
         foreach ($data as $key => $value) {
-            TenantSetting::set($key, $value);
+            TenantSetting::set($key, $value ?? '');
         }
 
         return redirect()->back()->with('success', ___('Settings updated successfully.'));

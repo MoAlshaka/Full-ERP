@@ -11,14 +11,7 @@ class CostCenter extends Model
 {
     use HasFactory, TenancyTrait, Auditable;
 
-    protected $fillable = [
-        'tenant_id',
-        'name',
-        'code',
-        'parent_id',
-        'description',
-        'status',
-    ];
+    protected $guarded = ['id'];
 
     public function tenant()
     {

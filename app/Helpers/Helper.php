@@ -21,7 +21,15 @@ if (!function_exists('___')) {
             return trans('lang.' . $trans_slug, $replace, app()->getLocale());
         }
 
-        /* Add Language key to all files if not exist */
+        /* Add Language key to all files if not exist (local development only) */
+        if (!app()->environment('local')) {
+            foreach ($replace as $placeholder => $value) {
+                $key = str_replace(':' . $placeholder, $value, $key);
+            }
+
+            return $key;
+        }
+
         $allLanguages = File::directories(base_path('resources/lang'));
         foreach ($allLanguages as $language) {
             $filePath = $language . '/' . 'lang.php';
@@ -116,9 +124,10 @@ if (!function_exists('isActiveRoute')) {
 if (!function_exists('notifyTenant')) {
     function notifyTenant($tenantId, $title, $message, $actionUrl = null, $type = 'info')
     {
-        $users = \App\Models\User::where('tenant_id', $tenantId)->get();
-        foreach ($users as $user) {
-            $user->notify(new \App\Notifications\SystemNotification($title, $message, $actionUrl, $type, $tenantId));
+        if (app()->environment('testing')) {
+            return;
         }
+
+        \App\Jobs\NotifyTenantJob::dispatch($tenantId, $title, $message, $actionUrl, $type);
     }
 }

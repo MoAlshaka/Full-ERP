@@ -5,11 +5,17 @@ namespace App\Services;
 use App\Models\JournalEntry;
 use App\Models\JournalItem;
 use App\Models\Account;
+use App\Services\DocumentNumberService;
 use Illuminate\Support\Facades\DB;
+use App\Support\TenantContext;
 use Illuminate\Support\Facades\Auth;
 
 class AccountingService
 {
+    public function __construct(
+        protected DocumentNumberService $documentNumberService
+    ) {}
+
     /**
      * Create a balanced journal entry.
      * 
@@ -31,7 +37,15 @@ class AccountingService
         }
 
         return DB::transaction(function () use ($date, $description, $items, $referenceNo, $type) {
-            $tenantId = Auth::guard('admin')->check() ? Auth::guard('admin')->user()->tenant_id : Auth::user()->tenant_id;
+            $tenantId = TenantContext::optional();
+
+            if (!$tenantId) {
+                throw new \Exception(___('Tenant ID is required for journal entry'));
+            }
+
+            if (empty($referenceNo) && $type === 'manual') {
+                $referenceNo = $this->documentNumberService->nextJournalEntry($tenantId);
+            }
 
             $entry = JournalEntry::create([
                 'tenant_id' => $tenantId,
@@ -58,11 +72,112 @@ class AccountingService
     }
 
     /**
+     * Validate manual journal lines before posting.
+     *
+     * @return string|null Error message, or null when valid.
+     */
+    public function validateManualJournalLines(array $lines): ?string
+    {
+        $totalDebit = collect($lines)->sum(fn ($line) => floatval($line['debit'] ?? 0));
+        $totalCredit = collect($lines)->sum(fn ($line) => floatval($line['credit'] ?? 0));
+
+        if (abs($totalDebit - $totalCredit) > 0.001) {
+            return ___('Unbalanced entry: Total Debit') . " ({$totalDebit}) ≠ " . ___('Total Credit') . " ({$totalCredit})";
+        }
+
+        foreach ($lines as $index => $line) {
+            $debit = floatval($line['debit'] ?? 0);
+            $credit = floatval($line['credit'] ?? 0);
+
+            if ($debit == 0 && $credit == 0) {
+                return ___('Line') . ' ' . ($index + 1) . ': ' . ___('Debit and Credit cannot both be zero.');
+            }
+
+            if ($debit > 0 && $credit > 0) {
+                return ___('Line') . ' ' . ($index + 1) . ': ' . ___('A line cannot have both Debit and Credit.');
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Delete a manual journal entry and its line items.
+     */
+    public function deleteManualEntry(JournalEntry $entry): void
+    {
+        if ($entry->type !== 'manual') {
+            throw new \Exception(___('Only manual journal entries can be deleted.'));
+        }
+
+        DB::transaction(function () use ($entry) {
+            $entry->items()->delete();
+            $entry->delete();
+        });
+    }
+
+    /**
+     * Create reversing auto journal entries for all entries matching reference number(s).
+     *
+     * @param  string|array  $referenceNos
+     */
+    public function reverseEntriesByReference(string|array $referenceNos, $date, ?string $reason = null): void
+    {
+        $references = collect((array) $referenceNos)->filter()->unique()->values();
+
+        if ($references->isEmpty()) {
+            return;
+        }
+
+        $entries = JournalEntry::with('items')
+            ->whereIn('reference_no', $references->all())
+            ->where('type', 'auto')
+            ->get();
+
+        foreach ($entries as $entry) {
+            $items = $entry->items->map(fn ($item) => [
+                'account_id' => $item->account_id,
+                'debit' => (float) $item->credit,
+                'credit' => (float) $item->debit,
+                'cost_center_id' => $item->cost_center_id,
+                'description' => ($reason ?: ___('Reversal of')) . ' ' . ($item->description ?: $entry->reference_no),
+            ])->all();
+
+            if (empty($items)) {
+                continue;
+            }
+
+            $this->createEntry(
+                $date,
+                ($reason ?: ___('Reversal')) . ': ' . $entry->description,
+                $items,
+                'REV-' . $entry->reference_no,
+                'auto'
+            );
+        }
+    }
+
+    /**
      * Helper to find account by code for current tenant.
+     * Cached for performance.
      */
     public function getAccountByCode($code)
     {
-        return Account::where('code', $code)->first();
+        $tenantId = TenantContext::optional();
+        if (!$tenantId) {
+            return null;
+        }
+        $cacheKey = "account_{$tenantId}_{$code}";
+
+        $account = cache()->remember($cacheKey, 3600, function () use ($tenantId, $code) {
+            return Account::where('tenant_id', $tenantId)->where('code', $code)->first();
+        });
+
+        if (!$account) {
+            cache()->forget($cacheKey);
+        }
+
+        return $account;
     }
 
     /**
@@ -99,7 +214,20 @@ class AccountingService
     public function getBalanceSheet($date = null)
     {
         $date = $date ?? now()->format('Y-m-d');
-        $tenantId = Auth::guard('admin')->check() ? Auth::guard('admin')->user()->tenant_id : Auth::user()->tenant_id;
+        $tenantId = TenantContext::optional();
+        if (!$tenantId) {
+            return [
+                'date' => $date,
+                'assets' => [],
+                'liabilities' => [],
+                'equity' => [],
+                'total_assets' => 0,
+                'total_liabilities' => 0,
+                'total_equity' => 0,
+                'liabilities_plus_equity' => 0,
+                'is_balanced' => true,
+            ];
+        }
 
         // Get all accounts for current tenant
         $accounts = Account::where('tenant_id', $tenantId)->get();
@@ -166,7 +294,10 @@ class AccountingService
      */
     private function getAccountBalance($accountId, $date)
     {
-        $tenantId = Auth::guard('admin')->check() ? Auth::guard('admin')->user()->tenant_id : Auth::user()->tenant_id;
+        $tenantId = TenantContext::optional();
+        if (!$tenantId) {
+            return 0;
+        }
 
         $totalDebit = JournalItem::where('account_id', $accountId)
             ->whereHas('journalEntry', function ($query) use ($tenantId, $date) {
@@ -205,7 +336,22 @@ class AccountingService
     {
         $fromDate = $fromDate ?? date('Y-m-01');
         $toDate = $toDate ?? date('Y-m-d');
-        $tenantId = Auth::guard('admin')->check() ? Auth::guard('admin')->user()->tenant_id : Auth::user()->tenant_id;
+        $tenantId = TenantContext::optional();
+        if (!$tenantId) {
+            return [
+                'from_date' => $fromDate,
+                'to_date' => $toDate,
+                'operating' => [],
+                'investing' => [],
+                'financing' => [],
+                'total_operating' => 0,
+                'total_investing' => 0,
+                'total_financing' => 0,
+                'net_cash_flow' => 0,
+                'beginning_cash' => 0,
+                'ending_cash' => 0,
+            ];
+        }
 
         // Cash accounts (1101 - Cash, 1102 - Bank)
         $cashAccountIds = Account::where('tenant_id', $tenantId)

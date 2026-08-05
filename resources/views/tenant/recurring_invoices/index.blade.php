@@ -65,12 +65,14 @@
                                                 <i class="fas fa-edit"></i>
                                             </a>
                                         @endcan
+                                        @can('edit recurring invoices')
                                         <form action="{{ route('tenant.recurring-invoices.toggle-status', $invoice) }}" method="POST" style="display: inline;">
                                             @csrf
                                             <button type="submit" class="btn btn-sm {{ $invoice->is_active ? 'btn-secondary' : 'btn-success' }}">
                                                 <i class="fas fa-power-off"></i>
                                             </button>
                                         </form>
+                                        @endcan
                                         @can('delete recurring invoices')
                                             <form action="{{ route('tenant.recurring-invoices.destroy', $invoice) }}" method="POST" style="display: inline;">
                                                 @csrf
@@ -86,6 +88,9 @@
                             @endforeach
                         </tbody>
                     </table>
+                </div>
+                <div class="mt-3 d-flex justify-content-center">
+                    {{ $invoices->links('pagination::bootstrap-4') }}
                 </div>
             </div>
         </div>

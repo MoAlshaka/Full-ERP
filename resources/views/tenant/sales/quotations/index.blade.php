@@ -54,6 +54,8 @@
                                         <span class="badge badge-success">{{ ___('Accepted') }}</span>
                                     @elseif($quotation->status === 'rejected')
                                         <span class="badge badge-danger">{{ ___('Rejected') }}</span>
+                                    @elseif($quotation->status === 'converted')
+                                        <span class="badge badge-info">{{ ___('Converted') }}</span>
                                     @endif
                                 </td>
                                 <td class="text-center">
@@ -61,7 +63,12 @@
                                         <a href="{{ route('tenant.quotations.show', $quotation) }}" class="btn btn-sm btn-light" title="{{ ___('View') }}">
                                             <i class="fas fa-eye text-primary"></i>
                                         </a>
-                                        @can('manage sales')
+                                        @can('edit quotations')
+                                            <a href="{{ route('tenant.quotations.edit', $quotation) }}" class="btn btn-sm btn-light" title="{{ ___('Edit') }}">
+                                                <i class="fas fa-edit text-warning"></i>
+                                            </a>
+                                        @endcan
+                                        @can('delete quotations')
                                             <form action="{{ route('tenant.quotations.destroy', $quotation) }}" method="POST" class="d-inline" onsubmit="return confirm('{{ ___('Are you sure?') }}')">
                                                 @csrf
                                                 @method('DELETE')
@@ -84,8 +91,8 @@
             </div>
             
             @if($quotations->hasPages())
-            <div class="card-footer bg-white">
-                {{ $quotations->links() }}
+            <div class="card-footer bg-white border-top-0 d-flex justify-content-center">
+                {{ $quotations->links('pagination::bootstrap-4') }}
             </div>
             @endif
         </div>

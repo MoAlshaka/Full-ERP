@@ -71,6 +71,7 @@ class RolesAndPermissionsSeeder extends Seeder
             'create sale',
             'edit sale',
             'delete sale',
+            'void sale',
             'manage sales',
             'view sales returns',
             'create sales returns',
@@ -80,6 +81,7 @@ class RolesAndPermissionsSeeder extends Seeder
             'create purchase',
             'edit purchase',
             'delete purchase',
+            'void purchase',
             'create purchase returns',
             'edit purchase returns',
             'delete purchase returns',
@@ -151,6 +153,9 @@ class RolesAndPermissionsSeeder extends Seeder
         // Add missing permissions that are used in controllers but not in the main seeder
         $additionalPermissions = [
             'edit users', // Used in UserController
+            'view profile', // For ProfileController
+            'edit profile', // For ProfileController
+            'view notifications', // For NotificationController
         ];
 
         $permissions = array_merge($permissions, $additionalPermissions);
@@ -189,6 +194,7 @@ class RolesAndPermissionsSeeder extends Seeder
                 'name' => 'Tenant Super Admin',
                 'password' => Hash::make('password'),
                 'tenant_id' => $tenant->id,
+                'is_owner' => 1,
             ]
         );
         $user->assignRole($role1);
