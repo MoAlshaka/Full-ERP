@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use Illuminate\Database\Seeder;
+use App\Models\Plan;
 use App\Models\Tenant;
 use App\Models\User;
 use Spatie\Permission\Models\Role;
@@ -17,18 +18,27 @@ class TenantTestingSeeder extends Seeder
         // 1. Reset Cached Permissions
         app()[PermissionRegistrar::class]->forgetCachedPermissions();
 
+        $plan = Plan::firstOrCreate(
+            ['name' => 'Pro'],
+            [
+                'price' => 0,
+                'duration_in_months' => 12,
+                'status' => true,
+            ]
+        );
+
         // 2. Create Tenant A
         $tenantA = Tenant::firstOrCreate(['domain' => 'tenant-a'], [
             'name' => 'Company Alpha',
             'status' => 'active',
-            'plan' => 'pro'
+            'plan_id' => $plan->id,
         ]);
 
         // 3. Create Tenant B
         $tenantB = Tenant::firstOrCreate(['domain' => 'tenant-b'], [
             'name' => 'Company Beta',
             'status' => 'active',
-            'plan' => 'pro'
+            'plan_id' => $plan->id,
         ]);
 
         // 4. Set Team ID and Create Roles for Tenant A

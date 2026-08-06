@@ -28,13 +28,22 @@ class RolesAndPermissionsSeeder extends Seeder
             ]
         );
 
-        // 2. Create a Default Tenant (Created by Admins logically)
+        // 2. Create default plan, then Default Tenant (Created by Admins logically)
+        $plan = \App\Models\Plan::firstOrCreate(
+            ['name' => 'Enterprise'],
+            [
+                'price' => 0,
+                'duration_in_months' => 12,
+                'status' => true,
+            ]
+        );
+
         $tenant = \App\Models\Tenant::firstOrCreate(
             ['domain' => 'main'],
             [
                 'name' => 'Main Company',
                 'status' => 'active',
-                'plan' => 'enterprise'
+                'plan_id' => $plan->id,
             ]
         );
 
