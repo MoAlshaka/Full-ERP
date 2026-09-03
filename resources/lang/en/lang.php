@@ -1910,4 +1910,11 @@ return array (
   'cash_flow' => 'Cash Flow',
   'tax_report' => 'Tax Report',
   'fixed_assets' => 'Fixed Assets',
+  'cash_flow_statement' => 'Cash Flow Statement',
+  'operating_activities' => 'Operating Activities',
+  'appmodelsaccount' => 'App\\Models\\Account',
+  'appmodelssalesinvoice' => 'App\\Models\\SalesInvoice',
+  'unbalanced' => 'Unbalanced!',
+  'receipt' => 'Receipt',
+  'group' => 'Group',
 );

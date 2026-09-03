@@ -124,7 +124,7 @@
                                 @foreach($recentLogs as $log)
                                 <div class="activity-item pb-3 border-left pl-4 position-relative">
                                     <div class="activity-dot position-absolute" style="left: -6px; top: 0; width: 12px; height: 12px; background: #007bff; border-radius: 50%; border: 2px solid #fff;"></div>
-                                    <div class="small font-weight-bold text-dark">{{ $log->user->name ?? 'System' }}</div>
+                                    <div class="small font-weight-bold text-dark">{{ $log->user->name ?? ___('System') }}</div>
                                     <div class="small text-muted">{{ ___($log->action) }} {{ ___($log->model_type) }}</div>
                                     <div class="x-small text-secondary"><i class="far fa-clock mr-1"></i> {{ $log->created_at->diffForHumans() }}</div>
                                 </div>

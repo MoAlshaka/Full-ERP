@@ -47,7 +47,7 @@
                         <tbody>
                             <!-- OPERATING ACTIVITIES -->
                             <tr><td colspan="2" class="h5 font-weight-bold pt-4 text-primary">{{ ___('Operating Activities') }}</td></tr>
-                            @if($cashFlow['operating']->count() > 0)
+                            @if(count($cashFlow['operating']) > 0)
                                 @foreach($cashFlow['operating'] as $item)
                                     <tr>
                                         <td class="pl-4">{{ $item['description'] }} <small class="text-muted">({{ $item['reference'] }})</small></td>
@@ -68,7 +68,7 @@
 
                             <!-- INVESTING ACTIVITIES -->
                             <tr><td colspan="2" class="h5 font-weight-bold pt-4 text-warning">{{ ___('Investing Activities') }}</td></tr>
-                            @if($cashFlow['investing']->count() > 0)
+                            @if(count($cashFlow['investing']) > 0)
                                 @foreach($cashFlow['investing'] as $item)
                                     <tr>
                                         <td class="pl-4">{{ $item['description'] }} <small class="text-muted">({{ $item['reference'] }})</small></td>
@@ -89,7 +89,7 @@
 
                             <!-- FINANCING ACTIVITIES -->
                             <tr><td colspan="2" class="h5 font-weight-bold pt-4 text-info">{{ ___('Financing Activities') }}</td></tr>
-                            @if($cashFlow['financing']->count() > 0)
+                            @if(count($cashFlow['financing']) > 0)
                                 @foreach($cashFlow['financing'] as $item)
                                     <tr>
                                         <td class="pl-4">{{ $item['description'] }} <small class="text-muted">({{ $item['reference'] }})</small></td>

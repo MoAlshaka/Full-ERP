@@ -43,7 +43,7 @@
                         <tbody>
                             <!-- ASSETS -->
                             <tr><td colspan="2" class="h5 font-weight-bold pt-4 text-primary">{{ ___('Assets') }}</td></tr>
-                            @if($balanceSheet['assets']->count() > 0)
+                            @if(count($balanceSheet['assets']) > 0)
                                 @foreach($balanceSheet['assets'] as $asset)
                                     <tr>
                                         <td class="pl-4">{{ $asset['account']->name }} ({{ $asset['account']->code }})</td>
@@ -60,7 +60,7 @@
 
                             <!-- LIABILITIES -->
                             <tr><td colspan="2" class="h5 font-weight-bold pt-4 text-danger">{{ ___('Liabilities') }}</td></tr>
-                            @if($balanceSheet['liabilities']->count() > 0)
+                            @if(count($balanceSheet['liabilities']) > 0)
                                 @foreach($balanceSheet['liabilities'] as $liability)
                                     <tr>
                                         <td class="pl-4">{{ $liability['account']->name }} ({{ $liability['account']->code }})</td>
@@ -77,7 +77,7 @@
 
                             <!-- EQUITY -->
                             <tr><td colspan="2" class="h5 font-weight-bold pt-4 text-success">{{ ___('Equity') }}</td></tr>
-                            @if($balanceSheet['equity']->count() > 0)
+                            @if(count($balanceSheet['equity']) > 0)
                                 @foreach($balanceSheet['equity'] as $eq)
                                     <tr>
                                         <td class="pl-4">{{ $eq['account']->name }} ({{ $eq['account']->code }})</td>
