@@ -48,7 +48,7 @@
             <a class="nav-link" data-toggle="dropdown" href="#" title="{{ ___('Notifications') }}">
                 <i class="far fa-bell"></i>
                 @if(isset($unreadNotificationsCount) && $unreadNotificationsCount > 0)
-                    <span class="badge badge-warning navbar-badge">{{ $unreadNotificationsCount }}</span>
+                    <span class="badge badge-warning navbar-badge notifications-badge">{{ $unreadNotificationsCount }}</span>
                 @endif
             </a>
             <div class="dropdown-menu dropdown-menu-lg dropdown-menu-right shadow-lg border-0" style="border-radius: 12px; width: 350px;">
@@ -104,7 +104,7 @@
 
         <script>
             function updateNotificationBadge(delta) {
-                const badges = document.querySelectorAll('.navbar-badge');
+                const badges = document.querySelectorAll('.notifications-badge');
                 const headerCount = document.querySelector('.dropdown-header .text-dark');
                 
                 badges.forEach(badge => {

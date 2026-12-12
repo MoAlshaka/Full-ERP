@@ -57,6 +57,7 @@ class PurchaseOrderController extends Controller implements HasMiddleware
             'delivery_date' => 'nullable|date|after_or_equal:date',
             'items' => 'required|array|min:1',
             'items.*.product_id' => ['required', new BelongsToTenant('products')],
+            'items.*.unit_id' => ['nullable', new BelongsToTenant('units')],
             'items.*.quantity' => 'required|numeric|min:0.01',
             'items.*.cost_price' => 'required|numeric|min:0',
         ]);
@@ -95,6 +96,10 @@ class PurchaseOrderController extends Controller implements HasMiddleware
 
     public function destroy(PurchaseOrder $purchaseOrder)
     {
+        if ($purchaseOrder->status === 'completed') {
+            return back()->with('error', ___('Completed Purchase Orders cannot be deleted.'));
+        }
+
         $purchaseOrder->delete();
 
         return back()->with('success', ___('Purchase Order deleted successfully.'));

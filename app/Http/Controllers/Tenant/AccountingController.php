@@ -5,9 +5,12 @@ namespace App\Http\Controllers\Tenant;
 use App\Http\Controllers\Controller;
 use App\Models\Account;
 use App\Models\JournalItem;
+use App\Rules\BelongsToTenant;
 use App\Services\AccountingService;
+use App\Support\TenantContext;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
 
@@ -24,6 +27,7 @@ class AccountingController extends Controller implements HasMiddleware
     {
         return [
             new Middleware('permission:view coa', only: ['coa']),
+            new Middleware('permission:manage accounting', only: ['storeAccount', 'updateAccount', 'toggleAccountStatus']),
             new Middleware('permission:view ledger', only: ['ledger']),
             new Middleware('permission:view reports', only: ['trialBalance', 'profitAndLoss', 'balanceSheet', 'cashFlowStatement']),
         ];
@@ -35,11 +39,95 @@ class AccountingController extends Controller implements HasMiddleware
     public function coa()
     {
         $accounts = Account::whereNull('parent_id')
-            ->with('children.children')
+            ->with('children.children.children')
             ->orderBy('code')
             ->get();
 
-        return view('tenant.accounting.coa', compact('accounts'));
+        $parentAccounts = Account::where('is_group', true)->orderBy('code')->get();
+
+        return view('tenant.accounting.coa', compact('accounts', 'parentAccounts'));
+    }
+
+    /**
+     * Create a new account in the tenant's Chart of Accounts.
+     */
+    public function storeAccount(Request $request)
+    {
+        $tenantId = TenantContext::id();
+
+        $validated = $request->validate([
+            'code' => [
+                'required',
+                'string',
+                'max:50',
+                Rule::unique('accounts', 'code')->where(fn ($q) => $q->where('tenant_id', $tenantId)),
+            ],
+            'name' => 'required|array',
+            'name.ar' => 'required|string|max:255',
+            'name.en' => 'required|string|max:255',
+            'type' => 'required|in:asset,liability,equity,revenue,cogs,expense',
+            'parent_id' => ['nullable', new BelongsToTenant('accounts')],
+            'is_group' => 'nullable|boolean',
+        ]);
+
+        $account = Account::create([
+            'tenant_id' => $tenantId,
+            'code' => $validated['code'],
+            'name' => $validated['name'],
+            'type' => $validated['type'],
+            'parent_id' => $validated['parent_id'] ?? null,
+            'is_group' => (bool) ($validated['is_group'] ?? false),
+            'status' => true,
+        ]);
+
+        cache()->forget("account_{$tenantId}_{$account->code}");
+
+        if ($request->ajax()) {
+            return response()->json(['message' => ___('Account created successfully.'), 'data' => $account], 201);
+        }
+
+        return redirect()->route('tenant.accounting.coa')->with('success', ___('Account created successfully.'));
+    }
+
+    /**
+     * Update an existing account in the tenant's Chart of Accounts.
+     */
+    public function updateAccount(Request $request, Account $account)
+    {
+        $tenantId = TenantContext::id();
+
+        $validated = $request->validate([
+            'name' => 'required|array',
+            'name.ar' => 'required|string|max:255',
+            'name.en' => 'required|string|max:255',
+            'parent_id' => ['nullable', new BelongsToTenant('accounts'), 'not_in:' . $account->id],
+            'status' => 'nullable|boolean',
+        ]);
+
+        $account->update([
+            'name' => $validated['name'],
+            'parent_id' => $validated['parent_id'] ?? $account->parent_id,
+            'status' => array_key_exists('status', $validated) ? (bool) $validated['status'] : $account->status,
+        ]);
+
+        cache()->forget("account_{$tenantId}_{$account->code}");
+
+        if ($request->ajax()) {
+            return response()->json(['message' => ___('Account updated successfully.'), 'data' => $account]);
+        }
+
+        return redirect()->route('tenant.accounting.coa')->with('success', ___('Account updated successfully.'));
+    }
+
+    /**
+     * Toggle active status of a COA account.
+     */
+    public function toggleAccountStatus(Account $account)
+    {
+        $account->update(['status' => !$account->status]);
+        cache()->forget("account_{$account->tenant_id}_{$account->code}");
+
+        return response()->json(['message' => ___('Account status updated.'), 'status' => $account->status]);
     }
 
     /**
@@ -70,16 +158,32 @@ class AccountingController extends Controller implements HasMiddleware
     /**
      * Display the Trial Balance report.
      */
-    public function trialBalance()
+    public function trialBalance(Request $request)
     {
+        $fromDate = $request->get('from_date');
+        $toDate = $request->get('to_date');
+
+        $dateConstraint = function ($q) use ($fromDate, $toDate) {
+            if ($fromDate || $toDate) {
+                $q->whereHas('entry', function ($e) use ($fromDate, $toDate) {
+                    if ($fromDate) {
+                        $e->where('date', '>=', $fromDate);
+                    }
+                    if ($toDate) {
+                        $e->where('date', '<=', $toDate);
+                    }
+                });
+            }
+        };
+
         $accounts = Account::select('id', 'code', 'name', 'type')
-            ->withSum('journalItems as total_debit', 'debit')
-            ->withSum('journalItems as total_credit', 'credit')
+            ->withSum(['journalItems as total_debit' => $dateConstraint], 'debit')
+            ->withSum(['journalItems as total_credit' => $dateConstraint], 'credit')
             ->where('is_group', false)
             ->orderBy('code')
             ->get();
 
-        return view('tenant.accounting.trial_balance', compact('accounts'));
+        return view('tenant.accounting.trial_balance', compact('accounts', 'fromDate', 'toDate'));
     }
 
     /**

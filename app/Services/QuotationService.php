@@ -79,6 +79,10 @@ class QuotationService
             throw new \RuntimeException(___('This quotation has already been converted.'));
         }
 
+        if ($quotation->valid_until && now()->startOfDay()->gt($quotation->valid_until)) {
+            throw new \RuntimeException(___('Cannot convert an expired quotation.'));
+        }
+
         $quotation->loadMissing('items.product');
 
         if ($quotation->items->isEmpty()) {

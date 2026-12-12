@@ -17,10 +17,10 @@ class CRMController extends Controller implements HasMiddleware
     public static function middleware(): array
     {
         return [
-            new Middleware('permission:view leads', only: ['leadsIndex', 'leadsEdit']),
-            new Middleware('permission:manage leads', only: ['leadsStore', 'leadsUpdate', 'convertLead', 'leadsDestroy']),
+            new Middleware('permission:view leads', only: ['leadsIndex']),
+            new Middleware('permission:manage leads', only: ['leadsStore', 'leadsEdit', 'leadsUpdate', 'convertLead', 'leadsDestroy']),
             new Middleware('permission:view pipeline', only: ['pipeline']),
-            new Middleware('permission:manage deals', only: ['dealsStore', 'updateDealStage']),
+            new Middleware('permission:manage deals', only: ['dealsStore', 'updateDealStage', 'convertDealToQuotation']),
         ];
     }
 
@@ -67,10 +67,14 @@ class CRMController extends Controller implements HasMiddleware
             'email' => 'nullable|email',
             'phone' => 'nullable|string',
             'source' => 'nullable|string',
-            'status' => 'required|string',
+            'status' => 'required|in:new,contacted,qualified,converted,lost',
             'next_follow_up_date' => 'nullable|date',
             'notes' => 'nullable|string',
         ]);
+
+        if ($lead->status === 'converted' && $validated['status'] !== 'converted') {
+            return response()->json(['message' => ___('Cannot revert a converted lead.')], 422);
+        }
 
         $lead->update($validated);
 
@@ -118,6 +122,18 @@ class CRMController extends Controller implements HasMiddleware
         $this->crmService->updateDealStage($deal, $request->stage);
 
         return response()->json(['success' => true]);
+    }
+
+    public function convertDealToQuotation(Request $request, Deal $deal)
+    {
+        try {
+            $quotation = $this->crmService->convertDealToQuotation($deal);
+
+            return redirect()->route('tenant.quotations.show', $quotation->id)
+                ->with('success', ___('Quotation created from Deal successfully.'));
+        } catch (\RuntimeException $e) {
+            return redirect()->back()->with('error', $e->getMessage());
+        }
     }
 
     public function convertLead(Lead $lead)

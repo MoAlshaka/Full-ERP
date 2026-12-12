@@ -17,7 +17,7 @@
                     <h5 class="card-title font-weight-bold mb-0">
                         <i class="fas fa-sliders-h text-primary mr-2"></i> {{ ___('All Adjustments') }}
                     </h5>
-                    @can('manage inventory')
+                    @can('adjust stock')
                     <a href="{{ route('tenant.adjustments.create') }}" class="btn btn-modern-primary btn-sm">
                         <i class="fas fa-plus"></i> {{ ___('New Adjustment') }}
                     </a>

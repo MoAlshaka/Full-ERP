@@ -57,6 +57,8 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::dropIfExists('mrp_tables');
+        Schema::dropIfExists('production_orders');
+        Schema::dropIfExists('bom_items');
+        Schema::dropIfExists('boms');
     }
 };

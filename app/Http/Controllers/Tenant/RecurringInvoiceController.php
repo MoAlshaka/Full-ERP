@@ -108,18 +108,18 @@ class RecurringInvoiceController extends Controller implements HasMiddleware
      */
     public function update(Request $request, RecurringInvoice $recurringInvoice)
     {
-        $request->validate([
+        $validated = $request->validate([
             'customer_id' => ['required', new BelongsToTenant('customers')],
             'warehouse_id' => ['nullable', new BelongsToTenant('warehouses')],
             'title' => 'required|string|max:255',
             'description' => 'nullable|string',
-            'end_date' => 'nullable|date|after:start_date',
+            'end_date' => 'nullable|date|after_or_equal:' . ($recurringInvoice->start_date?->format('Y-m-d') ?? 'today'),
             'frequency' => 'required|string|in:daily,weekly,bi_weekly,monthly,quarterly,semi_annually,annually',
             'day_of_month' => 'nullable|integer|min:1|max:31',
             'notes' => 'nullable|string',
         ]);
 
-        $recurringInvoice->update($request->all());
+        $recurringInvoice->update($validated);
 
         return redirect()->route('tenant.recurring-invoices.index')
             ->with('success', ___('Recurring invoice updated successfully.'));

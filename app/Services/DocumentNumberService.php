@@ -118,4 +118,19 @@ class DocumentNumberService
     {
         return $this->next($tenantId, \App\Models\JournalEntry::class, 'reference_no', $prefix);
     }
+
+    public function nextSalesOrder(int $tenantId, string $prefix = 'SO-'): string
+    {
+        return $this->next($tenantId, \App\Models\SalesOrder::class, 'order_no', $prefix);
+    }
+
+    public function nextDeliveryNote(int $tenantId, string $prefix = 'DN-'): string
+    {
+        return $this->next($tenantId, \App\Models\DeliveryNote::class, 'delivery_no', $prefix);
+    }
+
+    public function nextGoodsReceiptNote(int $tenantId, string $prefix = 'GRN-'): string
+    {
+        return $this->next($tenantId, \App\Models\GoodsReceiptNote::class, 'grn_no', $prefix);
+    }
 }

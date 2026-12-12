@@ -165,7 +165,14 @@ Route::group(
                     Route::get('sales-analysis/export-excel', [\App\Http\Controllers\Tenant\SalesReportController::class, 'exportExcel'])->name('sales-analysis.export-excel');
                     Route::get('inventory-movement/export-pdf', [\App\Http\Controllers\Tenant\InventoryReportController::class, 'exportPDF'])->name('inventory-movement.export-pdf');
                     Route::get('inventory-movement/export-excel', [\App\Http\Controllers\Tenant\InventoryReportController::class, 'exportExcel'])->name('inventory-movement.export-excel');
+                    Route::get('aging-receivable/export-excel', [\App\Http\Controllers\Tenant\AgingReportController::class, 'exportReceivable'])->name('aging-receivable.export-excel');
+                    Route::get('aging-payable/export-excel', [\App\Http\Controllers\Tenant\AgingReportController::class, 'exportPayable'])->name('aging-payable.export-excel');
                 });
+
+                // Accounting COA Management
+                Route::post('accounting/accounts', [\App\Http\Controllers\Tenant\AccountingController::class, 'storeAccount'])->name('accounting.accounts.store');
+                Route::put('accounting/accounts/{account}', [\App\Http\Controllers\Tenant\AccountingController::class, 'updateAccount'])->name('accounting.accounts.update');
+                Route::post('accounting/accounts/{account}/toggle-status', [\App\Http\Controllers\Tenant\AccountingController::class, 'toggleAccountStatus'])->name('accounting.accounts.toggle-status');
 
                 // Vouchers
                 Route::resource('vouchers', \App\Http\Controllers\Tenant\VoucherController::class)->only(['index', 'create', 'store', 'show']);
@@ -186,6 +193,7 @@ Route::group(
                     Route::get('pipeline', [\App\Http\Controllers\Tenant\CRMController::class, 'pipeline'])->name('pipeline');
                     Route::post('deals', [\App\Http\Controllers\Tenant\CRMController::class, 'dealsStore'])->name('deals.store');
                     Route::patch('deals/{deal}/stage', [\App\Http\Controllers\Tenant\CRMController::class, 'updateDealStage'])->name('deals.update_stage');
+                    Route::post('deals/{deal}/convert-quotation', [\App\Http\Controllers\Tenant\CRMController::class, 'convertDealToQuotation'])->name('deals.convert_quotation');
                 });
 
                 // HR

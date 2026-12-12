@@ -375,9 +375,9 @@
 
                 @can('view coa')
                     <li
-                        class="nav-item {{ request()->routeIs('tenant.accounting.*', 'tenant.cost-centers.*', 'tenant.vouchers.*', 'tenant.money-transfers.*', 'tenant.expense-categories.*', 'tenant.expenses.*') ? 'menu-open' : '' }}">
+                        class="nav-item {{ request()->routeIs('tenant.accounting.*', 'tenant.journal.*', 'tenant.cost-centers.*', 'tenant.vouchers.*', 'tenant.money-transfers.*', 'tenant.expense-categories.*', 'tenant.expenses.*') ? 'menu-open' : '' }}">
                         <a href="#"
-                            class="nav-link {{ request()->routeIs('tenant.accounting.*', 'tenant.cost-centers.*', 'tenant.vouchers.*', 'tenant.money-transfers.*', 'tenant.expense-categories.*', 'tenant.expenses.*') ? 'active' : '' }}">
+                            class="nav-link {{ request()->routeIs('tenant.accounting.*', 'tenant.journal.*', 'tenant.cost-centers.*', 'tenant.vouchers.*', 'tenant.money-transfers.*', 'tenant.expense-categories.*', 'tenant.expenses.*') ? 'active' : '' }}">
                             <i class="nav-icon fas fa-calculator"></i>
                             <p>
                                 {{ ___('Accounting') }}

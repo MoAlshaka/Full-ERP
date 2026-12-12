@@ -442,30 +442,42 @@ class SalesService
      */
     public function processReturn(\App\Models\SalesReturn $return)
     {
+        if ($return->status === 'completed') {
+            return;
+        }
+
         $this->periodLockService->assertOpen($return->date);
 
         DB::transaction(function () use ($return) {
-            // 1. Restore Inventory for each item
-            foreach ($return->items as $item) {
+            $lockedReturn = \App\Models\SalesReturn::with('items')->lockForUpdate()->findOrFail($return->id);
+            if ($lockedReturn->status === 'completed') {
+                return;
+            }
+
+            // 1. Restore Inventory for each item (preserving unit_id if set)
+            foreach ($lockedReturn->items as $item) {
                 $this->inventoryService->adjustStock(
                     $item->product_id,
-                    $return->warehouse_id,
+                    $lockedReturn->warehouse_id,
                     $item->quantity, // Positive for restoration
                     'sales_return',
-                    ___('Sales Return #') . $return->return_no,
-                    $return->id
+                    ___('Sales Return #') . $lockedReturn->return_no,
+                    $lockedReturn->id,
+                    $item->unit_id ?? null
                 );
             }
 
             // 2. Financial Impact: Decrease Customer Balance (Debit reversal)
-            $customer = Customer::find($return->customer_id);
-            $customer->decrement('current_balance', $return->total_amount);
+            $customer = Customer::find($lockedReturn->customer_id);
+            if ($customer) {
+                $customer->decrement('current_balance', $lockedReturn->total_amount);
+            }
 
             // 3. Accounting Integration: Return Entry
-            $this->recordReturnAccountingEntry($return);
+            $this->recordReturnAccountingEntry($lockedReturn);
 
             // 4. Mark as Completed
-            $return->update(['status' => 'completed']);
+            $lockedReturn->update(['status' => 'completed']);
         });
     }
 

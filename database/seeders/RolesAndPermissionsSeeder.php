@@ -161,7 +161,6 @@ class RolesAndPermissionsSeeder extends Seeder
 
         // Add missing permissions that are used in controllers but not in the main seeder
         $additionalPermissions = [
-            'edit users', // Used in UserController
             'view profile', // For ProfileController
             'edit profile', // For ProfileController
             'view notifications', // For NotificationController
@@ -182,6 +181,7 @@ class RolesAndPermissionsSeeder extends Seeder
             'view coa',
             'view ledger',
             'view reports',
+            'view expenses',
             'create voucher',
             'view sales',
             'view purchases'

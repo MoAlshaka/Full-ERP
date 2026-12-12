@@ -28,14 +28,48 @@ class HrService
         );
     }
 
+    /**
+     * Summarize monthly attendance records for an employee to connect Attendance -> Payroll.
+     */
+    public function calculateAttendanceSummary(Employee $employee, int $month, int $year): array
+    {
+        $records = Attendance::where('employee_id', $employee->id)
+            ->whereMonth('date', $month)
+            ->whereYear('date', $year)
+            ->get();
+
+        $absentDays = $records->where('status', 'absent')->count();
+        $lateDays = $records->where('status', 'late')->count();
+        $presentDays = $records->where('status', 'present')->count();
+
+        $dailyRate = (float) $employee->basic_salary / 30;
+        $absenceDeduction = round($dailyRate * $absentDays, 2);
+
+        return [
+            'present_days' => $presentDays,
+            'absent_days' => $absentDays,
+            'late_days' => $lateDays,
+            'absence_deduction' => $absenceDeduction,
+        ];
+    }
+
     public function processPayroll(array $data): Payroll
     {
         $employee = Employee::findOrFail($data['employee_id']);
         $allowances = max(0, (float) ($data['allowances'] ?? 0));
-        $deductions = max(0, (float) ($data['deductions'] ?? 0));
-        $netSalary = max(0, (float) $employee->basic_salary + $allowances - $deductions);
+        $manualDeductions = max(0, (float) ($data['deductions'] ?? 0));
 
-        return DB::transaction(function () use ($data, $employee, $allowances, $deductions, $netSalary) {
+        // Automatically include unpaid absence deductions from Attendance unless explicitly skipped
+        $attendanceDeduction = 0.0;
+        if (empty($data['skip_attendance_deduction'])) {
+            $summary = $this->calculateAttendanceSummary($employee, (int) $data['month'], (int) $data['year']);
+            $attendanceDeduction = $summary['absence_deduction'];
+        }
+
+        $totalDeductions = round($manualDeductions + $attendanceDeduction, 2);
+        $netSalary = max(0, round((float) $employee->basic_salary + $allowances - $totalDeductions, 2));
+
+        return DB::transaction(function () use ($data, $employee, $allowances, $totalDeductions, $netSalary) {
             $existing = Payroll::where('employee_id', $data['employee_id'])
                 ->where('month', $data['month'])
                 ->where('year', $data['year'])
@@ -56,7 +90,7 @@ class HrService
                     'tenant_id' => TenantContext::id(),
                     'basic_salary' => $employee->basic_salary,
                     'allowances' => $allowances,
-                    'deductions' => $deductions,
+                    'deductions' => $totalDeductions,
                     'net_salary' => $netSalary,
                     'status' => 'pending',
                 ]
@@ -64,12 +98,12 @@ class HrService
         });
     }
 
-    public function payPayroll(Payroll $payroll): Payroll
+    public function payPayroll(Payroll $payroll, string $paymentMethod = 'cash'): Payroll
     {
         $paymentDate = now()->format('Y-m-d');
         $this->periodLockService->assertOpen($paymentDate);
 
-        return DB::transaction(function () use ($payroll, $paymentDate) {
+        return DB::transaction(function () use ($payroll, $paymentDate, $paymentMethod) {
             $lockedPayroll = Payroll::lockForUpdate()->findOrFail($payroll->id);
 
             if ($lockedPayroll->status === 'paid') {
@@ -78,10 +112,12 @@ class HrService
 
             $salaryAccount = $this->accountingService->getAccountByCode('5101')
                 ?? $this->accountingService->getAccountByCode('6100');
-            $cashAccount = $this->accountingService->getAccountByCode('1101');
+            $paymentCode = $paymentMethod === 'bank' ? '1102' : '1101';
+            $cashAccount = $this->accountingService->getAccountByCode($paymentCode)
+                ?? $this->accountingService->getAccountByCode('1101');
 
             if (!$salaryAccount || !$cashAccount) {
-                throw new \RuntimeException(___('Salary Expense (5101/6100) or Cash (1101) account is missing from Chart of Accounts.'));
+                throw new \RuntimeException(___('Salary Expense (5101/6100) or Cash/Bank (1101/1102) account is missing from Chart of Accounts.'));
             }
 
             $lockedPayroll->update(['status' => 'paid']);

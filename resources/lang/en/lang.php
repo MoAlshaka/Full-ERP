@@ -1917,4 +1917,6 @@ return array (
   'unbalanced' => 'Unbalanced!',
   'receipt' => 'Receipt',
   'group' => 'Group',
+  'system' => 'System',
+  'version' => 'Version',
 );

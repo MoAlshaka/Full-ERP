@@ -69,6 +69,9 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::dropIfExists('hr_tables');
+        Schema::dropIfExists('payrolls');
+        Schema::dropIfExists('attendances');
+        Schema::dropIfExists('employees');
+        Schema::dropIfExists('departments');
     }
 };
