@@ -109,15 +109,19 @@ class StandardCOASeeder extends Seeder
     private static function recursiveSeed($tenantId, $items, $parentId)
     {
         foreach ($items as $item) {
-            $created = Account::create([
-                'tenant_id' => $tenantId,
-                'parent_id' => $parentId,
-                'code' => $item['code'],
-                'name' => $item['name'],
-                'type' => $item['type'],
-                'is_group' => $item['is_group'],
-                'status' => true
-            ]);
+            $created = Account::firstOrCreate(
+                [
+                    'tenant_id' => $tenantId,
+                    'code' => $item['code'],
+                ],
+                [
+                    'parent_id' => $parentId,
+                    'name' => $item['name'],
+                    'type' => $item['type'],
+                    'is_group' => $item['is_group'],
+                    'status' => true,
+                ]
+            );
 
             if (isset($item['children']) && count($item['children']) > 0) {
                 self::recursiveSeed($tenantId, $item['children'], $created->id);

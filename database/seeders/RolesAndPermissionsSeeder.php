@@ -227,5 +227,8 @@ class RolesAndPermissionsSeeder extends Seeder
             ]
         );
         $employee->assignRole($role3);
+
+        // 7. Ensure Standard Chart of Accounts is seeded for the default tenant (idempotent)
+        StandardCOASeeder::seedForTenant($tenant->id);
     }
 }
