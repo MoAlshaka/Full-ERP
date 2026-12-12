@@ -120,6 +120,11 @@ class InventoryService
     public function transferStock($productId, $fromWarehouseId, $toWarehouseId, $quantity, $notes = null, $referenceId = null)
     {
         DB::transaction(function () use ($productId, $fromWarehouseId, $toWarehouseId, $quantity, $notes, $referenceId) {
+            $available = $this->getStock($productId, $fromWarehouseId);
+            if ($available < $quantity) {
+                throw new \Exception(___('Insufficient stock in source warehouse. Available: ') . $available);
+            }
+
             // 1. Move OUT from source warehouse
             $this->adjustStock($productId, $fromWarehouseId, -$quantity, 'transfer', ___('Transfer Out:') . ' ' . $notes, $referenceId);
 
@@ -129,72 +134,142 @@ class InventoryService
     }
 
     /**
-     * Create a stock adjustment with validation and tenant notification.
+     * Create a stock adjustment with validation, GL entry, and tenant notification.
      */
     public function createAdjustment(array $data): void
     {
-        $this->periodLockService->assertOpen($data['date'] ?? now()->format('Y-m-d'));
+        $date = $data['date'] ?? now()->format('Y-m-d');
+        $this->periodLockService->assertOpen($date);
 
         $qty = $data['adjustment_type'] === 'subtract' ? -abs($data['quantity']) : abs($data['quantity']);
+        $baseQty = !empty($data['unit_id'])
+            ? $this->convertToBaseUnit(abs($qty), $data['unit_id'])
+            : abs($qty);
+        $signedBaseQty = $qty < 0 ? -$baseQty : $baseQty;
 
-        if ($qty < 0) {
-            $baseQty = !empty($data['unit_id'])
-                ? $this->convertToBaseUnit(abs($qty), $data['unit_id'])
-                : abs($qty);
+        DB::transaction(function () use ($data, $qty, $baseQty, $signedBaseQty, $date) {
+            if ($qty < 0) {
+                $currentStock = $this->getStock($data['product_id'], $data['warehouse_id']);
 
-            $currentStock = $this->getStock($data['product_id'], $data['warehouse_id']);
-
-            if ($currentStock < $baseQty) {
-                throw new \Exception(___('Insufficient stock for this adjustment. Available: ') . $currentStock);
+                if ($currentStock < $baseQty) {
+                    throw new \Exception(___('Insufficient stock for this adjustment. Available: ') . $currentStock);
+                }
             }
-        }
 
-        $this->adjustStock(
-            $data['product_id'],
-            $data['warehouse_id'],
-            $qty,
-            'adjustment',
-            $data['notes'] ?? null,
-            null,
-            $data['unit_id'] ?? null
-        );
-
-        $product = Product::find($data['product_id']);
-
-        if ($product) {
-            notifyTenant(
-                TenantContext::id(),
-                ___('Stock Adjustment'),
-                ___('Stock for product ') . $product->name . ___(' has been adjusted (') . ($qty > 0 ? '+' : '') . $qty . ___(').'),
-                route('tenant.inventory.index'),
-                'warning'
+            $this->adjustStock(
+                $data['product_id'],
+                $data['warehouse_id'],
+                $qty,
+                'adjustment',
+                $data['notes'] ?? null,
+                null,
+                $data['unit_id'] ?? null
             );
-        }
+
+            $product = Product::find($data['product_id']);
+            if ($product) {
+                $this->recordInventoryAdjustmentAccountingEntry(
+                    $product,
+                    $signedBaseQty,
+                    $date,
+                    $data['notes'] ?? ___('Stock Adjustment')
+                );
+
+                notifyTenant(
+                    TenantContext::id(),
+                    ___('Stock Adjustment'),
+                    ___('Stock for product ') . $product->name . ___(' has been adjusted (') . ($qty > 0 ? '+' : '') . $qty . ___(').'),
+                    route('tenant.inventory.index'),
+                    'warning'
+                );
+            }
+        });
     }
 
     /**
-     * Reconcile physical inventory counts against system stock.
+     * Reconcile physical inventory counts against system stock atomically with GL posting.
      */
     public function reconcileAudit(int $warehouseId, array $auditRows): int
     {
-        $adjustments = 0;
+        $date = now()->format('Y-m-d');
+        $this->periodLockService->assertOpen($date);
 
-        foreach ($auditRows as $item) {
-            $currentQty = $this->getStock($item['product_id'], $warehouseId);
-            $difference = $item['physical_qty'] - $currentQty;
+        return DB::transaction(function () use ($warehouseId, $auditRows, $date) {
+            $adjustments = 0;
 
-            if ($difference != 0) {
-                $this->adjustStock(
-                    $item['product_id'],
-                    $warehouseId,
-                    $difference,
-                    'adjustment',
-                    ___('Audit Adjustment - Physical count reconcile')
-                );
-                $adjustments++;
+            foreach ($auditRows as $item) {
+                $currentQty = $this->getStock($item['product_id'], $warehouseId);
+                $difference = $item['physical_qty'] - $currentQty;
+
+                if ($difference != 0) {
+                    $this->adjustStock(
+                        $item['product_id'],
+                        $warehouseId,
+                        $difference,
+                        'adjustment',
+                        ___('Audit Adjustment - Physical count reconcile')
+                    );
+
+                    $product = Product::find($item['product_id']);
+                    if ($product) {
+                        $this->recordInventoryAdjustmentAccountingEntry(
+                            $product,
+                            (float) $difference,
+                            $date,
+                            ___('Audit Adjustment - Physical count reconcile')
+                        );
+                    }
+
+                    $adjustments++;
+                }
             }
+
+            return $adjustments;
+        });
+    }
+
+    /**
+     * Post balanced GL entry for inventory gain/loss adjustments.
+     */
+    protected function recordInventoryAdjustmentAccountingEntry(Product $product, float $signedBaseQty, string $date, string $reason): void
+    {
+        $amount = abs($signedBaseQty) * (float) $product->cost_price;
+        if ($amount <= 0) {
+            return;
         }
 
-        return $adjustments;
+        /** @var AccountingService $accounting */
+        $accounting = app(AccountingService::class);
+        $inventoryAcc = $accounting->getAccountByCode('1104');
+        $adjustmentAcc = $accounting->getAccountByCode('5102')
+            ?? $accounting->getAccountByCode('5100');
+
+        if (!$inventoryAcc || !$adjustmentAcc) {
+            return;
+        }
+
+        $description = $reason . ' - ' . $product->name;
+
+        if ($signedBaseQty > 0) {
+            // Inventory Gain: Dr Inventory (1104) / Cr Inventory Adjustment (5102)
+            $items = [
+                ['account_id' => $inventoryAcc->id, 'debit' => $amount, 'credit' => 0, 'description' => $description],
+                ['account_id' => $adjustmentAcc->id, 'debit' => 0, 'credit' => $amount, 'description' => $description],
+            ];
+        } else {
+            // Inventory Loss/Shrinkage: Dr Inventory Adjustment (5102) / Cr Inventory (1104)
+            $items = [
+                ['account_id' => $adjustmentAcc->id, 'debit' => $amount, 'credit' => 0, 'description' => $description],
+                ['account_id' => $inventoryAcc->id, 'debit' => 0, 'credit' => $amount, 'description' => $description],
+            ];
+        }
+
+        $accounting->createEntry(
+            $date,
+            $description,
+            $items,
+            'ADJ-' . $product->id . '-' . now()->format('YmdHis'),
+            'auto'
+        );
     }
 }

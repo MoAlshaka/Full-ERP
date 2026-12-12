@@ -31,9 +31,21 @@ class HrService
     public function processPayroll(array $data): Payroll
     {
         $employee = Employee::findOrFail($data['employee_id']);
-        $netSalary = $employee->basic_salary + $data['allowances'] - $data['deductions'];
+        $allowances = max(0, (float) ($data['allowances'] ?? 0));
+        $deductions = max(0, (float) ($data['deductions'] ?? 0));
+        $netSalary = max(0, (float) $employee->basic_salary + $allowances - $deductions);
 
-        return DB::transaction(function () use ($data, $employee, $netSalary) {
+        return DB::transaction(function () use ($data, $employee, $allowances, $deductions, $netSalary) {
+            $existing = Payroll::where('employee_id', $data['employee_id'])
+                ->where('month', $data['month'])
+                ->where('year', $data['year'])
+                ->lockForUpdate()
+                ->first();
+
+            if ($existing && $existing->status === 'paid') {
+                throw new \RuntimeException(___('Cannot modify or reprocess a payroll that has already been paid.'));
+            }
+
             return Payroll::updateOrCreate(
                 [
                     'employee_id' => $data['employee_id'],
@@ -43,8 +55,8 @@ class HrService
                 [
                     'tenant_id' => TenantContext::id(),
                     'basic_salary' => $employee->basic_salary,
-                    'allowances' => $data['allowances'],
-                    'deductions' => $data['deductions'],
+                    'allowances' => $allowances,
+                    'deductions' => $deductions,
                     'net_salary' => $netSalary,
                     'status' => 'pending',
                 ]
@@ -54,35 +66,43 @@ class HrService
 
     public function payPayroll(Payroll $payroll): Payroll
     {
-        if ($payroll->status === 'paid') {
-            throw new \RuntimeException(___('Already paid'));
-        }
+        $paymentDate = now()->format('Y-m-d');
+        $this->periodLockService->assertOpen($paymentDate);
 
-        $this->periodLockService->assertOpen($payroll->created_at?->format('Y-m-d') ?? now()->format('Y-m-d'));
+        return DB::transaction(function () use ($payroll, $paymentDate) {
+            $lockedPayroll = Payroll::lockForUpdate()->findOrFail($payroll->id);
 
-        return DB::transaction(function () use ($payroll) {
-            $payroll->update(['status' => 'paid']);
+            if ($lockedPayroll->status === 'paid') {
+                throw new \RuntimeException(___('Already paid'));
+            }
 
-            $salaryAccount = $this->accountingService->getAccountByCode('5101');
+            $salaryAccount = $this->accountingService->getAccountByCode('5101')
+                ?? $this->accountingService->getAccountByCode('6100');
             $cashAccount = $this->accountingService->getAccountByCode('1101');
 
-            if ($salaryAccount && $cashAccount) {
-                $description = ___('Salary Payment') . ' - ' . $payroll->employee->name . " ({$payroll->month}/{$payroll->year})";
+            if (!$salaryAccount || !$cashAccount) {
+                throw new \RuntimeException(___('Salary Expense (5101/6100) or Cash (1101) account is missing from Chart of Accounts.'));
+            }
+
+            $lockedPayroll->update(['status' => 'paid']);
+
+            if ((float) $lockedPayroll->net_salary > 0) {
+                $description = ___('Salary Payment') . ' - ' . ($lockedPayroll->employee?->name ?? '') . " ({$lockedPayroll->month}/{$lockedPayroll->year})";
                 $items = [
-                    ['account_id' => $salaryAccount->id, 'debit' => $payroll->net_salary, 'credit' => 0, 'description' => $description],
-                    ['account_id' => $cashAccount->id, 'debit' => 0, 'credit' => $payroll->net_salary, 'description' => $description],
+                    ['account_id' => $salaryAccount->id, 'debit' => $lockedPayroll->net_salary, 'credit' => 0, 'description' => $description],
+                    ['account_id' => $cashAccount->id, 'debit' => 0, 'credit' => $lockedPayroll->net_salary, 'description' => $description],
                 ];
 
                 $this->accountingService->createEntry(
-                    $payroll->created_at->format('Y-m-d'),
+                    $paymentDate,
                     $description,
                     $items,
-                    'PAY-' . $payroll->id,
+                    'PAY-' . $lockedPayroll->id,
                     'auto'
                 );
             }
 
-            return $payroll->fresh();
+            return $lockedPayroll->fresh();
         });
     }
 }

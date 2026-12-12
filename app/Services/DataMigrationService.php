@@ -432,9 +432,10 @@ class DataMigrationService
     {
         if (empty($name)) return null;
 
-        $category = Category::where('name->ar', $name)
-            ->orWhere('name->en', $name)
-            ->first();
+        $category = Category::where(function ($q) use ($name) {
+            $q->where('name->ar', $name)
+                ->orWhere('name->en', $name);
+        })->first();
 
         if (!$category) {
             $category = Category::create([
@@ -450,9 +451,10 @@ class DataMigrationService
     {
         if (empty($name)) return null;
 
-        $brand = Brand::where('name->ar', $name)
-            ->orWhere('name->en', $name)
-            ->first();
+        $brand = Brand::where(function ($q) use ($name) {
+            $q->where('name->ar', $name)
+                ->orWhere('name->en', $name);
+        })->first();
 
         if (!$brand) {
             $brand = Brand::create([
@@ -468,9 +470,10 @@ class DataMigrationService
     {
         if (empty($name)) return null;
 
-        $unit = Unit::where('name->ar', $name)
-            ->orWhere('name->en', $name)
-            ->first();
+        $unit = Unit::where(function ($q) use ($name) {
+            $q->where('name->ar', $name)
+                ->orWhere('name->en', $name);
+        })->first();
 
         if (!$unit) {
             $unit = Unit::create([

@@ -38,7 +38,11 @@ class MoneyTransferController extends Controller implements HasMiddleware
     public function create()
     {
         $safes = Account::where('is_group', false)
-            ->whereIn('type', ['asset'])
+            ->where('type', 'asset')
+            ->where(function ($q) {
+                $q->where('code', 'like', '1101%')
+                    ->orWhere('code', 'like', '1102%');
+            })
             ->orderBy('code')
             ->get();
 

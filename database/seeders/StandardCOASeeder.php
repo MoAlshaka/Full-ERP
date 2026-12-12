@@ -25,8 +25,12 @@ class StandardCOASeeder extends Seeder
                     ['code' => '1103', 'name' => ['ar' => 'حسابات العملاء', 'en' => 'Accounts Receivable'], 'type' => 'asset', 'is_group' => false],
                     ['code' => '1104', 'name' => ['ar' => 'مخزون البضاعة', 'en' => 'Inventory'], 'type' => 'asset', 'is_group' => false],
                     ['code' => '1105', 'name' => ['ar' => 'ضريبة القيمة المضافة قابلة للاسترداد', 'en' => 'VAT Recoverable'], 'type' => 'asset', 'is_group' => false],
+                    ['code' => '1106', 'name' => ['ar' => 'الإنتاج تحت التشغيل (WIP)', 'en' => 'Work In Progress'], 'type' => 'asset', 'is_group' => false],
                 ]],
-                ['code' => '1200', 'name' => ['ar' => 'الأصول الثابتة', 'en' => 'Fixed Assets'], 'type' => 'asset', 'is_group' => true],
+                ['code' => '1200', 'name' => ['ar' => 'الأصول الثابتة', 'en' => 'Fixed Assets'], 'type' => 'asset', 'is_group' => true, 'children' => [
+                    ['code' => '1201', 'name' => ['ar' => 'مجمع الإهلاك', 'en' => 'Accumulated Depreciation'], 'type' => 'asset', 'is_group' => false],
+                    ['code' => '1202', 'name' => ['ar' => 'الأصول الثابتة - تكلفة', 'en' => 'Fixed Assets Cost'], 'type' => 'asset', 'is_group' => false],
+                ]],
             ]],
 
             // Liabilities
@@ -34,26 +38,34 @@ class StandardCOASeeder extends Seeder
                 ['code' => '2100', 'name' => ['ar' => 'الخصوم المتداولة', 'en' => 'Current Liabilities'], 'type' => 'liability', 'is_group' => true, 'children' => [
                     ['code' => '2101', 'name' => ['ar' => 'حسابات الموردين', 'en' => 'Accounts Payable'], 'type' => 'liability', 'is_group' => false],
                     ['code' => '2102', 'name' => ['ar' => 'ضريبة القيمة المضافة المستحقة', 'en' => 'VAT Payable'], 'type' => 'liability', 'is_group' => false],
+                    ['code' => '2103', 'name' => ['ar' => 'رواتب وأجور مستحقة', 'en' => 'Accrued Salaries Payable'], 'type' => 'liability', 'is_group' => false],
                 ]],
             ]],
 
             // Equity
             ['code' => '3000', 'name' => ['ar' => 'حقوق الملكية', 'en' => 'Equity'], 'type' => 'equity', 'is_group' => true, 'parent_id' => null, 'children' => [
                 ['code' => '3100', 'name' => ['ar' => 'رأس المال', 'en' => 'Capital'], 'type' => 'equity', 'is_group' => false],
+                ['code' => '3200', 'name' => ['ar' => 'الأرباح المرحلة', 'en' => 'Retained Earnings'], 'type' => 'equity', 'is_group' => false],
             ]],
 
             // Revenue
             ['code' => '4000', 'name' => ['ar' => 'الإيرادات', 'en' => 'Revenue'], 'type' => 'revenue', 'is_group' => true, 'parent_id' => null, 'children' => [
                 ['code' => '4100', 'name' => ['ar' => 'إيرادات المبيعات', 'en' => 'Sales Revenue'], 'type' => 'revenue', 'is_group' => false],
+                ['code' => '4200', 'name' => ['ar' => 'أرباح استبعاد أصول ثابتة', 'en' => 'Gain on Asset Disposal'], 'type' => 'revenue', 'is_group' => false],
             ]],
 
             // Expenses
             ['code' => '5000', 'name' => ['ar' => 'تكلفة المبيعات', 'en' => 'Cost of Goods Sold'], 'type' => 'cogs', 'is_group' => true, 'parent_id' => null, 'children' => [
                 ['code' => '5100', 'name' => ['ar' => 'تكلفة البضاعة المباعة', 'en' => 'Cost of Goods Sold'], 'type' => 'cogs', 'is_group' => false],
+                ['code' => '5101', 'name' => ['ar' => 'مصروف الرواتب والأجور', 'en' => 'Salaries & Wages Expense'], 'type' => 'expense', 'is_group' => false],
+                ['code' => '5102', 'name' => ['ar' => 'تسويات وفروقات المخزون', 'en' => 'Inventory Adjustment & Shrinkage'], 'type' => 'cogs', 'is_group' => false],
+                ['code' => '5200', 'name' => ['ar' => 'مصروف الإهلاك', 'en' => 'Depreciation Expense'], 'type' => 'expense', 'is_group' => false],
+                ['code' => '5300', 'name' => ['ar' => 'خسائر استبعاد أصول ثابتة', 'en' => 'Loss on Asset Disposal'], 'type' => 'expense', 'is_group' => false],
             ]],
             ['code' => '6000', 'name' => ['ar' => 'المصروفات العامة', 'en' => 'General Expenses'], 'type' => 'expense', 'is_group' => true, 'parent_id' => null, 'children' => [
-                ['code' => '6100', 'name' => ['ar' => 'الرواتب والأجور', 'en' => 'Salaries'], 'type' => 'expense', 'is_group' => false],
+                ['code' => '6100', 'name' => ['ar' => 'الرواتب والأجور الإدارية', 'en' => 'Administrative Salaries'], 'type' => 'expense', 'is_group' => false],
                 ['code' => '6200', 'name' => ['ar' => 'الإيجارات', 'en' => 'Rent'], 'type' => 'expense', 'is_group' => false],
+                ['code' => '6300', 'name' => ['ar' => 'مصروفات تشغيلية عامة', 'en' => 'General Operating Expenses'], 'type' => 'expense', 'is_group' => false],
             ]],
         ];
 

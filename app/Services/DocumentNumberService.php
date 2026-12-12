@@ -8,21 +8,41 @@ class DocumentNumberService
 {
     /**
      * Generate the next sequential document number for a tenant.
+     * Uses row locking and numeric suffix extraction to avoid lexicographical
+     * overflow after 99999 and prevent custom non-numeric references from resetting sequences.
      */
     public function next(int $tenantId, string $modelClass, string $column, string $prefix, int $padLength = 5): string
     {
         /** @var Model $modelClass */
-        $lastNumber = $modelClass::query()
+        $query = $modelClass::query();
+
+        if (method_exists($modelClass, 'bootSoftDeletes')) {
+            $query->withTrashed();
+        }
+
+        $numbers = $query
             ->where('tenant_id', $tenantId)
             ->where($column, 'like', $prefix . '%')
-            ->orderByDesc($column)
-            ->value($column);
+            ->lockForUpdate()
+            ->pluck($column);
 
-        if ($lastNumber) {
-            $sequence = (int) str_replace($prefix, '', $lastNumber) + 1;
-        } else {
-            $sequence = 1;
+        $maxSequence = 0;
+        $prefixLen = strlen($prefix);
+
+        foreach ($numbers as $num) {
+            if (!is_string($num) || !str_starts_with($num, $prefix)) {
+                continue;
+            }
+            $suffix = substr($num, $prefixLen);
+            if ($suffix !== '' && ctype_digit($suffix)) {
+                $val = (int) $suffix;
+                if ($val > $maxSequence) {
+                    $maxSequence = $val;
+                }
+            }
         }
+
+        $sequence = $maxSequence + 1;
 
         return $prefix . str_pad((string) $sequence, $padLength, '0', STR_PAD_LEFT);
     }

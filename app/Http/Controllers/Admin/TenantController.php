@@ -7,6 +7,7 @@ use App\Models\Plan;
 use App\Models\Tenant;
 use App\Models\User;
 use Carbon\Carbon;
+use Database\Seeders\StandardCOASeeder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -106,6 +107,9 @@ class TenantController extends Controller
                 // 6. Assign Role
                 $user->assignRole($role);
 
+                // 7. Seed Standard Chart of Accounts for this tenant
+                StandardCOASeeder::seedForTenant($tenant->id);
+
                 return response()->json([
                     'status' => 200,
                     'message' => ___('Tenant and Super Admin Created Successfully'),
@@ -136,10 +140,12 @@ class TenantController extends Controller
             return response()->json(['status' => 422, 'errors' => $validator->errors()], 422);
         }
 
-        // Recalculate subscription end date if plan changed
+        // Recalculate subscription end date only if plan actually changed
         $plan = Plan::findOrFail($request->plan_id);
         $starts = $tenant->subscription_starts_at ?? Carbon::now();
-        $ends   = $starts->copy()->addMonths($plan->duration_in_months);
+        $ends = ((int) $tenant->plan_id !== (int) $plan->id || !$tenant->subscription_ends_at)
+            ? $starts->copy()->addMonths($plan->duration_in_months)
+            : $tenant->subscription_ends_at;
 
         $tenant->update([
             'name'                   => $request->name,
@@ -187,13 +193,14 @@ class TenantController extends Controller
 
         $plan = Plan::findOrFail($request->plan_id);
 
-        // Determine the new start date
-        $now    = Carbon::now();
-        $starts = ($tenant->subscription_ends_at && $tenant->subscription_ends_at->isFuture())
-                    ? $tenant->subscription_ends_at   // Still active → extend from end
-                    : $now;                           // Expired → start fresh from today
-
-        $ends = $starts->copy()->addMonths($plan->duration_in_months);
+        // Determine the new subscription range without overwriting active start date with a future date
+        $now = Carbon::now();
+        $isActiveFuture = $tenant->subscription_ends_at && $tenant->subscription_ends_at->isFuture();
+        $starts = $isActiveFuture
+            ? ($tenant->subscription_starts_at ?? $now)
+            : $now;
+        $baseForEnd = $isActiveFuture ? $tenant->subscription_ends_at : $now;
+        $ends = $baseForEnd->copy()->addMonths($plan->duration_in_months);
 
         $tenant->update([
             'plan_id'                => $plan->id,

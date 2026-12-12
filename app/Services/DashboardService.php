@@ -26,10 +26,12 @@ class DashboardService
 
         return [
             'totalSales' => (float) SalesInvoice::where('tenant_id', $tenantId)
+                ->where('status', 'completed')
                 ->whereMonth('date', $now->month)
                 ->whereYear('date', $now->year)
                 ->sum('total_amount'),
             'totalPurchases' => (float) PurchaseInvoice::where('tenant_id', $tenantId)
+                ->where('status', 'completed')
                 ->whereMonth('date', $now->month)
                 ->whereYear('date', $now->year)
                 ->sum('total_amount'),
@@ -64,8 +66,8 @@ class DashboardService
 
         $startDate = Carbon::now()->subMonths(5)->startOfMonth()->format('Y-m-d');
 
-        $salesByMonth = $this->aggregateMonthlyTotals(SalesInvoice::query()->where('tenant_id', $tenantId), $startDate);
-        $purchasesByMonth = $this->aggregateMonthlyTotals(PurchaseInvoice::query()->where('tenant_id', $tenantId), $startDate);
+        $salesByMonth = $this->aggregateMonthlyTotals(SalesInvoice::query()->where('tenant_id', $tenantId)->where('status', 'completed'), $startDate);
+        $purchasesByMonth = $this->aggregateMonthlyTotals(PurchaseInvoice::query()->where('tenant_id', $tenantId)->where('status', 'completed'), $startDate);
 
         return [
             'months' => $months,
@@ -91,6 +93,7 @@ class DashboardService
             ->join('sales_invoices', 'sales_invoices.id', '=', 'sales_invoice_items.sales_invoice_id')
             ->join('products', 'products.id', '=', 'sales_invoice_items.product_id')
             ->where('sales_invoices.tenant_id', $tenantId)
+            ->where('sales_invoices.status', 'completed')
             ->whereMonth('sales_invoices.date', $now->month)
             ->whereYear('sales_invoices.date', $now->year)
             ->select(
@@ -109,6 +112,7 @@ class DashboardService
         return DB::table('sales_invoices')
             ->join('customers', 'customers.id', '=', 'sales_invoices.customer_id')
             ->where('sales_invoices.tenant_id', $tenantId)
+            ->where('sales_invoices.status', 'completed')
             ->whereMonth('sales_invoices.date', $now->month)
             ->whereYear('sales_invoices.date', $now->year)
             ->select(

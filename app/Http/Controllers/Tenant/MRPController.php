@@ -56,9 +56,9 @@ class MRPController extends Controller implements HasMiddleware
                 Rule::unique('boms', 'product_id')->where(fn ($query) => $query->where('tenant_id', $tenantId)),
             ],
             'items' => 'required|array|min:1',
-            'items.*.product_id' => ['required', new BelongsToTenant('products')],
+            'items.*.product_id' => ['required', 'different:product_id', new BelongsToTenant('products')],
             'items.*.quantity' => 'required|numeric|min:0.0001',
-            'items.*.waste_percentage' => 'nullable|numeric|min:0|max:100',
+            'items.*.waste_percentage' => 'nullable|numeric|min:0|max:99.99',
             'notes' => 'nullable|string',
         ]);
 

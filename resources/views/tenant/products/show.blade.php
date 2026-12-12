@@ -29,11 +29,23 @@
                     </tr>
                     <tr>
                         <th style="background: rgba(0,0,0,0.02);">{{ ___('Parent Category') }}</th>
-                        <td>{!! $product->category ? '<span class="badge badge-soft-info">'.$product->category->name.'</span>' : '<span class="text-muted">'.___('None').'</span>' !!}</td>
+                        <td>
+                            @if($product->category)
+                                <span class="badge badge-soft-info">{{ $product->category->name }}</span>
+                            @else
+                                <span class="text-muted">{{ ___('None') }}</span>
+                            @endif
+                        </td>
                     </tr>
                     <tr>
                         <th style="background: rgba(0,0,0,0.02);">{{ ___('Brand Name') }}</th>
-                        <td>{!! $product->brand ? '<span class="font-weight-bold text-dark">'.$product->brand->name.'</span>' : '<span class="text-muted">'.___('None').'</span>' !!}</td>
+                        <td>
+                            @if($product->brand)
+                                <span class="font-weight-bold text-dark">{{ $product->brand->name }}</span>
+                            @else
+                                <span class="text-muted">{{ ___('None') }}</span>
+                            @endif
+                        </td>
                     </tr>
                     <tr>
                         <th style="background: rgba(0,0,0,0.02);">{{ ___('Barcode') }}</th>

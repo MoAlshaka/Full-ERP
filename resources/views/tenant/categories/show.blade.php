@@ -26,7 +26,13 @@
                     </tr>
                     <tr>
                         <th style="background: rgba(0,0,0,0.02);">{{ ___('Parent Category') }}</th>
-                        <td>{!! $category->parent ? '<span class="badge badge-soft-info">'.$category->parent->name.'</span>' : '<span class="text-muted">'.___('None').'</span>' !!}</td>
+                        <td>
+                            @if($category->parent)
+                                <span class="badge badge-soft-info">{{ $category->parent->name }}</span>
+                            @else
+                                <span class="text-muted">{{ ___('None') }}</span>
+                            @endif
+                        </td>
                     </tr>
                     <tr>
                         <th style="background: rgba(0,0,0,0.02);">{{ ___('Status') }}</th>

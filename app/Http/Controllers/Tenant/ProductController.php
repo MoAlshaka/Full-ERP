@@ -20,8 +20,8 @@ class ProductController extends Controller implements HasMiddleware
     public static function middleware(): array
     {
         return [
-            new Middleware('permission:view inventory', only: ['index', 'show', 'export']),
-            new Middleware('permission:manage products', only: ['store', 'edit', 'update', 'destroy', 'toggleStatus', 'import', 'importTemplate']),
+            new Middleware('permission:view inventory', only: ['index', 'show', 'export', 'printBarcode']),
+            new Middleware('permission:manage products', only: ['store', 'edit', 'update', 'destroy', 'toggleStatus', 'import', 'importTemplate', 'generateBarcode']),
         ];
     }
     protected ProductService $productService;
@@ -38,9 +38,12 @@ class ProductController extends Controller implements HasMiddleware
         $query = Product::with(['category', 'brand']);
 
         if ($request->filled('search')) {
-            $query->where('name', 'like', '%' . $request->search . '%')
-                ->orWhere('sku', 'like', '%' . $request->search . '%')
-                ->orWhere('barcode', 'like', '%' . $request->search . '%');
+            $search = $request->search;
+            $query->where(function ($q) use ($search) {
+                $q->where('name', 'like', '%' . $search . '%')
+                    ->orWhere('sku', 'like', '%' . $search . '%')
+                    ->orWhere('barcode', 'like', '%' . $search . '%');
+            });
         }
 
         if ($request->filled('category_id')) {

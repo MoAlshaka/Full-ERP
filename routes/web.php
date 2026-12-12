@@ -28,8 +28,8 @@ Route::group(
 
         // System Administrator Routes
         Route::group(['prefix' => 'admin', 'as' => 'admin.'], function () {
-            Route::get('login', [App\Http\Controllers\Admin\AuthController::class, 'showLoginForm'])->name('login')->middleware('guest');
-            Route::post('login', [App\Http\Controllers\Admin\AuthController::class, 'login'])->name('login.submit')->middleware('guest');
+            Route::get('login', [App\Http\Controllers\Admin\AuthController::class, 'showLoginForm'])->name('login')->middleware('guest:admin');
+            Route::post('login', [App\Http\Controllers\Admin\AuthController::class, 'login'])->name('login.submit')->middleware(['guest:admin', 'throttle:10,1']);
 
             Route::middleware(['auth:admin'])->group(function () {
                 Route::get('/dashboard', [AdminDashboard::class, 'index'])->name('dashboard');
@@ -49,7 +49,7 @@ Route::group(
         // Tenant Routes
         Route::group(['prefix' => 'tenant', 'as' => 'tenant.'], function () {
             Route::get('login', [App\Http\Controllers\Tenant\AuthController::class, 'showLoginForm'])->name('login')->middleware('guest');
-            Route::post('login', [App\Http\Controllers\Tenant\AuthController::class, 'login'])->name('login.submit')->middleware('guest');
+            Route::post('login', [App\Http\Controllers\Tenant\AuthController::class, 'login'])->name('login.submit')->middleware(['guest', 'throttle:10,1']);
 
             Route::middleware(['auth', 'tenant'])->group(function () {
                 Route::get('/dashboard', [TenantDashboard::class, 'index'])->name('dashboard');

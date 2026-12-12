@@ -37,14 +37,16 @@ class SalesService
     public function calculateInvoiceTotals(array $items, float $discountAmount = 0, float $taxAmount = 0, float $paidAmount = 0, string $quantityKey = 'quantity', string $priceKey = 'unit_price'): array
     {
         $subtotal = collect($items)->sum(fn ($item) => ($item[$quantityKey] ?? 0) * ($item[$priceKey] ?? 0));
-        $totalAmount = $subtotal - $discountAmount + $taxAmount;
-        $dueAmount = max(0, $totalAmount - $paidAmount);
+        $totalAmount = max(0, $subtotal - $discountAmount + $taxAmount);
+        $effectivePaid = min(max(0, $paidAmount), $totalAmount);
+        $dueAmount = max(0, $totalAmount - $effectivePaid);
 
         return [
             'subtotal' => $subtotal,
             'total_amount' => $totalAmount,
+            'paid_amount' => $effectivePaid,
             'due_amount' => $dueAmount,
-            'payment_status' => $dueAmount <= 0 ? 'paid' : ($paidAmount > 0 ? 'partial' : 'unpaid'),
+            'payment_status' => $dueAmount <= 0 ? 'paid' : ($effectivePaid > 0 ? 'partial' : 'unpaid'),
         ];
     }
 
@@ -106,21 +108,22 @@ class SalesService
                 'total_amount' => $totals['total_amount'],
                 'tax_amount' => $data['tax_amount'] ?? 0,
                 'discount_amount' => $data['discount_amount'] ?? 0,
-                'paid_amount' => $data['paid_amount'] ?? 0,
+                'paid_amount' => $totals['paid_amount'],
                 'due_amount' => $totals['due_amount'],
                 'notes' => $data['notes'] ?? null,
             ]);
 
             foreach ($data['items'] as $item) {
                 $product = $products->get($item['product_id']);
+                $resolvedUnitId = $item['unit_id'] ?? $product?->unit_id;
 
                 SalesInvoiceItem::create([
                     'sales_invoice_id' => $invoice->id,
                     'product_id' => $item['product_id'],
-                    'unit_id' => $item['unit_id'] ?? $product?->unit_id,
+                    'unit_id' => $resolvedUnitId,
                     'quantity' => $item['quantity'],
                     'unit_price' => $item['unit_price'],
-                    'cost_price' => $this->calculateLineCostPrice($product, $item['unit_id'] ?? null),
+                    'cost_price' => $product ? $this->calculateLineCostPrice($product, $resolvedUnitId) : 0,
                     'subtotal' => $item['quantity'] * $item['unit_price'],
                 ]);
             }
@@ -367,23 +370,29 @@ class SalesService
             }
         }
 
-        // Debit portion: Cash (1101) if paid
-        if ($invoice->paid_amount > 0) {
-            $cashAcc = $this->accountingService->getAccountByCode('1101');
+        // Clamp effective paid/due so overpayment never causes an unbalanced journal entry
+        $effectivePaid = min(max(0, (float) $invoice->paid_amount), (float) $invoice->total_amount);
+        $effectiveDue = max(0, (float) $invoice->total_amount - $effectivePaid);
+
+        // Debit portion: Bank (1102) or Cash (1101) if paid
+        if ($effectivePaid > 0) {
+            $paymentAccountCode = $invoice->payment_method === 'bank' ? '1102' : '1101';
+            $cashAcc = $this->accountingService->getAccountByCode($paymentAccountCode)
+                ?? $this->accountingService->getAccountByCode('1101');
             $items[] = [
                 'account_id' => $cashAcc->id,
-                'debit' => $invoice->paid_amount,
+                'debit' => $effectivePaid,
                 'credit' => 0,
                 'description' => ___('Cash payment for Sale #') . $invoice->invoice_no
             ];
         }
 
         // Debit portion: Accounts Receivable (1103) if due
-        if ($invoice->due_amount > 0) {
+        if ($effectiveDue > 0) {
             $arAcc = $this->accountingService->getAccountByCode('1103');
             $items[] = [
                 'account_id' => $arAcc->id,
-                'debit' => $invoice->due_amount,
+                'debit' => $effectiveDue,
                 'credit' => 0,
                 'description' => ___('Credit sale #') . $invoice->invoice_no
             ];

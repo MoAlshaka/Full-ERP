@@ -14,8 +14,11 @@ class ManufacturingService
     public function __construct(
         protected InventoryService $inventoryService,
         protected DocumentNumberService $documentNumberService,
-        protected PeriodLockService $periodLockService
-    ) {}
+        protected PeriodLockService $periodLockService,
+        protected ?AccountingService $accountingService = null
+    ) {
+        $this->accountingService = $accountingService ?? app(AccountingService::class);
+    }
 
     /**
      * Create a bill of materials with items.
@@ -76,57 +79,144 @@ class ManufacturingService
         $this->periodLockService->assertOpen(now()->format('Y-m-d'));
 
         return DB::transaction(function () use ($order) {
-            $bom = BOM::where('product_id', $order->product_id)->first();
-            if (!$bom) throw new \Exception(___('No BOM found for this product.'));
+            $lockedOrder = ProductionOrder::lockForUpdate()->findOrFail($order->id);
+            if ($lockedOrder->status === 'completed') {
+                return false;
+            }
 
-            $totalMaterialCost = 0;
+            $bom = BOM::with('items.product')->where('product_id', $lockedOrder->product_id)->first();
+            if (!$bom) {
+                throw new \Exception(___('No BOM found for this product.'));
+            }
+
+            $totalMaterialCost = 0.0;
 
             foreach ($bom->items as $item) {
+                $wasteFactor = 1 - ((float) $item->waste_percentage / 100);
+                if ($wasteFactor <= 0) {
+                    throw new \Exception(___('Invalid waste percentage (must be less than 100%).'));
+                }
+
                 // Quantity required = (Unit Qty * Order Qty) / (1 - waste%)
-                // Example: requirement 1 unit, waste 10% -> need 1 / 0.9 = 1.11 units
-                $requiredQty = ($item->quantity * $order->quantity) / (1 - ($item->waste_percentage / 100));
-                
-                // Deduct stock using InventoryService
+                $requiredQty = ($item->quantity * $lockedOrder->quantity) / $wasteFactor;
+
+                // Deduct raw material stock using InventoryService
                 $this->inventoryService->adjustStock(
                     $item->product_id,
-                    $order->warehouse_id,
+                    $lockedOrder->warehouse_id,
                     -$requiredQty,
                     'manufacturing_out',
-                    ___('Raw materials for Production Order #') . $order->order_no,
-                    $order->id
+                    ___('Raw materials for Production Order #') . $lockedOrder->order_no,
+                    $lockedOrder->id
                 );
-                
-                // Calculate cost impact
-                $totalMaterialCost += ($item->product->cost_price * $requiredQty);
+
+                // Calculate material cost impact
+                $totalMaterialCost += ((float) ($item->product?->cost_price ?? 0) * $requiredQty);
+            }
+
+            $totalLaborCost = (float) $lockedOrder->quantity * (float) $lockedOrder->labor_cost_per_unit;
+            $totalProductionCost = $totalMaterialCost + $totalLaborCost;
+
+            // Update finished good Weighted Average Cost (WAC) before adding stock
+            $finishedProduct = Product::lockForUpdate()->find($lockedOrder->product_id);
+            if ($finishedProduct && (float) $lockedOrder->quantity > 0) {
+                $existingQty = max(0, (float) $this->inventoryService->getStock($finishedProduct->id, $lockedOrder->warehouse_id));
+                $oldCost = (float) $finishedProduct->cost_price;
+                $unitManufacturedCost = $totalProductionCost / (float) $lockedOrder->quantity;
+                $newTotalQty = $existingQty + (float) $lockedOrder->quantity;
+                $newWac = $newTotalQty > 0
+                    ? (($existingQty * $oldCost) + ((float) $lockedOrder->quantity * $unitManufacturedCost)) / $newTotalQty
+                    : $unitManufacturedCost;
+
+                $finishedProduct->update(['cost_price' => round($newWac, 3)]);
             }
 
             // Add finished good stock using InventoryService
             $this->inventoryService->adjustStock(
-                $order->product_id,
-                $order->warehouse_id,
-                $order->quantity,
+                $lockedOrder->product_id,
+                $lockedOrder->warehouse_id,
+                $lockedOrder->quantity,
                 'manufacturing_in',
-                ___('Finished goods from Production Order #') . $order->order_no,
-                $order->id
+                ___('Finished goods from Production Order #') . $lockedOrder->order_no,
+                $lockedOrder->id
             );
 
-            // Update order status and cost
-            $totalLaborCost = $order->quantity * $order->labor_cost_per_unit;
-            $order->update([
+            // Update order status and total cost
+            $lockedOrder->update([
                 'status' => 'completed',
-                'total_cost' => $totalMaterialCost + $totalLaborCost
+                'total_cost' => $totalProductionCost,
             ]);
+
+            // Record Manufacturing GL Entry (Capitalize Finished Goods vs Raw Materials + Labor)
+            $this->recordManufacturingAccountingEntry($lockedOrder, $totalMaterialCost, $totalLaborCost);
 
             // Notify Tenant about production completion
             notifyTenant(
-                $order->tenant_id,
+                $lockedOrder->tenant_id,
                 ___('Production Order Completed'),
-                ___('Production of ') . $order->quantity . ' ' . $order->product->name . ___(' has been finished successfully.'),
+                ___('Production of ') . $lockedOrder->quantity . ' ' . ($lockedOrder->product?->name ?? '') . ___(' has been finished successfully.'),
                 route('tenant.mrp.production.index'),
                 'success'
             );
 
-            return $order;
+            return $lockedOrder;
         });
+    }
+
+    /**
+     * Record GL entry for completed production order (Dr Finished Goods Inventory / Cr Raw Materials Inventory & Labor).
+     */
+    protected function recordManufacturingAccountingEntry(ProductionOrder $order, float $materialCost, float $laborCost): void
+    {
+        $totalCost = $materialCost + $laborCost;
+        if ($totalCost <= 0 || !$this->accountingService) {
+            return;
+        }
+
+        $inventoryAcc = $this->accountingService->getAccountByCode('1104');
+        if (!$inventoryAcc) {
+            return;
+        }
+
+        $items = [
+            [
+                'account_id' => $inventoryAcc->id,
+                'debit' => $totalCost,
+                'credit' => 0,
+                'description' => ___('Finished goods capitalized for Production Order #') . $order->order_no,
+            ],
+        ];
+
+        if ($materialCost > 0) {
+            $items[] = [
+                'account_id' => $inventoryAcc->id,
+                'debit' => 0,
+                'credit' => $materialCost,
+                'description' => ___('Raw materials consumed for Production Order #') . $order->order_no,
+            ];
+        }
+
+        if ($laborCost > 0) {
+            $laborCreditAcc = $this->accountingService->getAccountByCode('2103')
+                ?? $this->accountingService->getAccountByCode('1101');
+            if (!$laborCreditAcc) {
+                return;
+            }
+
+            $items[] = [
+                'account_id' => $laborCreditAcc->id,
+                'debit' => 0,
+                'credit' => $laborCost,
+                'description' => ___('Direct labor absorbed for Production Order #') . $order->order_no,
+            ];
+        }
+
+        $this->accountingService->createEntry(
+            now()->format('Y-m-d'),
+            ___('Production Order #') . $order->order_no,
+            $items,
+            $order->order_no,
+            'auto'
+        );
     }
 }

@@ -265,10 +265,12 @@ class ReportService
         $asOf = Carbon::parse($asOfDate);
 
         $suppliers = Supplier::whereHas('invoices', function ($query) use ($asOfDate) {
-            $query->whereIn('payment_status', ['unpaid', 'partial'])
+            $query->where('status', 'completed')
+                ->whereIn('payment_status', ['unpaid', 'partial'])
                 ->where('date', '<=', $asOfDate);
         })->with(['invoices' => function ($query) use ($asOfDate) {
-            $query->whereIn('payment_status', ['unpaid', 'partial'])
+            $query->where('status', 'completed')
+                ->whereIn('payment_status', ['unpaid', 'partial'])
                 ->where('date', '<=', $asOfDate);
         }])->get();
 
@@ -424,6 +426,7 @@ class ReportService
     public function getAgingPayable(): Collection
     {
         return PurchaseInvoice::with('supplier')
+            ->where('status', 'completed')
             ->whereIn('payment_status', ['unpaid', 'partial'])
             ->where('due_amount', '>', 0)
             ->get()
@@ -454,13 +457,21 @@ class ReportService
         }
 
         return $query->get()->map(function ($invoice) {
+            $delegate = $invoice->delegate;
+            $commission = 0.0;
+            if ($delegate) {
+                $commission = $delegate->commission_type === 'fixed'
+                    ? (float) $delegate->commission_value
+                    : (float) $invoice->total_amount * ((float) $delegate->commission_value / 100);
+            }
+
             return [
-                'delegate_name' => $invoice->delegate?->name,
+                'delegate_name' => $delegate?->name,
                 'customer_name' => $invoice->customer?->name,
                 'invoice_no' => $invoice->invoice_no,
                 'date' => $invoice->date,
                 'total_amount' => $invoice->total_amount,
-                'commission' => $invoice->total_amount * 0.05,
+                'commission' => $commission,
             ];
         });
     }
@@ -498,21 +509,33 @@ class ReportService
             ->whereBetween('date', [$fromDate, $toDate])
             ->get(['total_amount', 'tax_amount']);
 
+        $salesReturns = \App\Models\SalesReturn::where('status', 'completed')
+            ->whereBetween('date', [$fromDate, $toDate])
+            ->get(['total_amount', 'tax_amount']);
+
         $purchases = PurchaseInvoice::where('status', 'completed')
             ->whereBetween('date', [$fromDate, $toDate])
             ->get(['total_amount', 'tax_amount']);
 
-        $outputTax = (float) $sales->sum('tax_amount');
-        $inputTax = (float) $purchases->sum('tax_amount');
-        $salesNet = (float) $sales->sum(fn ($i) => $i->total_amount - $i->tax_amount);
-        $purchasesNet = (float) $purchases->sum(fn ($i) => $i->total_amount - $i->tax_amount);
+        $purchaseReturns = \App\Models\PurchaseReturn::where('status', 'completed')
+            ->whereBetween('date', [$fromDate, $toDate])
+            ->get(['total_amount', 'tax_amount']);
+
+        $outputTax = (float) $sales->sum('tax_amount') - (float) $salesReturns->sum('tax_amount');
+        $inputTax = (float) $purchases->sum('tax_amount') - (float) $purchaseReturns->sum('tax_amount');
+        $salesNet = (float) $sales->sum(fn ($i) => $i->total_amount - $i->tax_amount)
+            - (float) $salesReturns->sum(fn ($r) => $r->total_amount - $r->tax_amount);
+        $purchasesNet = (float) $purchases->sum(fn ($i) => $i->total_amount - $i->tax_amount)
+            - (float) $purchaseReturns->sum(fn ($r) => $r->total_amount - $r->tax_amount);
 
         return [
             'sales_count' => $sales->count(),
+            'sales_returns_count' => $salesReturns->count(),
             'sales_net' => $salesNet,
             'output_tax' => $outputTax,
             'sales_gross' => $salesNet + $outputTax,
             'purchases_count' => $purchases->count(),
+            'purchase_returns_count' => $purchaseReturns->count(),
             'purchases_net' => $purchasesNet,
             'input_tax' => $inputTax,
             'purchases_gross' => $purchasesNet + $inputTax,

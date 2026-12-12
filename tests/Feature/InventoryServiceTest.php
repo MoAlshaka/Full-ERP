@@ -31,7 +31,6 @@ class InventoryServiceTest extends TestCase
             'name' => 'Test Tenant',
             'domain' => 'test.local',
             'status' => 'active',
-            'plan' => 'premium',
         ]);
 
         $this->user = User::create([
@@ -60,7 +59,7 @@ class InventoryServiceTest extends TestCase
             'status' => true,
         ]);
 
-        $this->inventoryService = new InventoryService();
+        $this->inventoryService = app(InventoryService::class);
     }
 
     public function test_can_adjust_stock_increase(): void

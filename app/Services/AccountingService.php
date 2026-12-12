@@ -102,18 +102,42 @@ class AccountingService
     }
 
     /**
-     * Delete a manual journal entry and its line items.
+     * Reverse a manual journal entry (preserves GL immutability instead of hard deletion).
      */
     public function deleteManualEntry(JournalEntry $entry): void
     {
         if ($entry->type !== 'manual') {
-            throw new \Exception(___('Only manual journal entries can be deleted.'));
+            throw new \Exception(___('Only manual journal entries can be reversed.'));
         }
 
-        DB::transaction(function () use ($entry) {
-            $entry->items()->delete();
-            $entry->delete();
-        });
+        app(PeriodLockService::class)->assertOpen($entry->date);
+
+        $reversalRef = 'REV-' . ($entry->reference_no ?: ('JE-' . $entry->id));
+        if (JournalEntry::where('tenant_id', $entry->tenant_id)->where('reference_no', $reversalRef)->exists()) {
+            throw new \Exception(___('This journal entry has already been reversed.'));
+        }
+
+        $entry->loadMissing('items');
+
+        $items = $entry->items->map(fn ($item) => [
+            'account_id' => $item->account_id,
+            'debit' => (float) $item->credit,
+            'credit' => (float) $item->debit,
+            'cost_center_id' => $item->cost_center_id,
+            'description' => ___('Reversal of') . ' ' . ($item->description ?: $entry->reference_no),
+        ])->all();
+
+        if (empty($items)) {
+            throw new \Exception(___('Cannot reverse an empty journal entry.'));
+        }
+
+        $this->createEntry(
+            now()->format('Y-m-d'),
+            ___('Reversal') . ': ' . $entry->description,
+            $items,
+            $reversalRef,
+            'manual'
+        );
     }
 
     /**
@@ -244,27 +268,45 @@ class AccountingService
             }
         }
 
-        // Categorize accounts
+        // Categorize accounts by type (with code-prefix fallback) and compute Current Period Net Income
         $assets = [];
         $liabilities = [];
         $equity = [];
+        $totalRevenue = 0.0;
+        $totalExpenses = 0.0;
 
         foreach ($accountBalances as $code => $data) {
             $account = $data['account'];
             $balance = $data['balance'];
+            $type = $account->type;
+            $prefix = substr((string) $code, 0, 1);
 
-            // Assets: Accounts starting with 1 (1000-1999)
-            if (substr($code, 0, 1) == '1') {
+            if ($type === 'asset' || (!$type && $prefix === '1')) {
                 $assets[] = $data;
-            }
-            // Liabilities: Accounts starting with 2 (2000-2999)
-            elseif (substr($code, 0, 1) == '2') {
+            } elseif ($type === 'liability' || (!$type && $prefix === '2')) {
                 $liabilities[] = $data;
-            }
-            // Equity: Accounts starting with 3 (3000-3999)
-            elseif (substr($code, 0, 1) == '3') {
+            } elseif ($type === 'equity' || (!$type && $prefix === '3')) {
                 $equity[] = $data;
+            } elseif ($type === 'revenue' || (!$type && $prefix === '4')) {
+                $totalRevenue += $balance;
+            } elseif (in_array($type, ['cogs', 'expense'], true) || (!$type && in_array($prefix, ['5', '6'], true))) {
+                $totalExpenses += $balance;
             }
+        }
+
+        // Include Current Period Net Income (Revenue - COGS & Expenses) in Equity so Balance Sheet balances
+        $netIncome = $totalRevenue - $totalExpenses;
+        if (abs($netIncome) >= 0.001) {
+            $netIncomeAccount = new Account([
+                'code' => '3999',
+                'name' => ['ar' => 'صافي الربح (الخسارة) للفترة الحالية', 'en' => 'Current Period Net Income'],
+                'type' => 'equity',
+                'is_group' => false,
+            ]);
+            $equity[] = [
+                'account' => $netIncomeAccount,
+                'balance' => $netIncome,
+            ];
         }
 
         // Calculate totals
@@ -277,6 +319,7 @@ class AccountingService
             'assets' => $assets,
             'liabilities' => $liabilities,
             'equity' => $equity,
+            'net_income' => $netIncome,
             'total_assets' => $totalAssets,
             'total_liabilities' => $totalLiabilities,
             'total_equity' => $totalEquity,
@@ -313,16 +356,18 @@ class AccountingService
             })
             ->sum('credit');
 
-        // For asset accounts (1xxx): debit increases balance
-        // For liability/equity accounts (2xxx, 3xxx): credit increases balance
+        // Debit-normal: asset, cogs, expense (or 1xxx, 5xxx, 6xxx)
+        // Credit-normal: liability, equity, revenue (or 2xxx, 3xxx, 4xxx)
         $account = Account::find($accountId);
-        $accountType = substr($account->code, 0, 1);
-
-        if ($accountType == '1') {
-            return $totalDebit - $totalCredit;
-        } else {
-            return $totalCredit - $totalDebit;
+        if (!$account) {
+            return 0;
         }
+
+        $prefix = substr((string) $account->code, 0, 1);
+        $isDebitNormal = in_array($account->type, ['asset', 'cogs', 'expense'], true)
+            || (!$account->type && in_array($prefix, ['1', '5', '6'], true));
+
+        return $isDebitNormal ? ($totalDebit - $totalCredit) : ($totalCredit - $totalDebit);
     }
 
     /**
@@ -434,6 +479,24 @@ class AccountingService
         $description = strtolower($journalItem->description);
         $accountCode = $journalItem->account->code;
 
+        // Investing activities MUST be checked before generic "payment" operating keyword
+        if (
+            str_contains($description, 'fixed asset') || str_contains($description, 'investment') ||
+            str_contains($description, 'equipment') || str_contains($description, 'property') ||
+            str_contains($description, 'أصل') || str_contains($description, 'أصول')
+        ) {
+            return 'investing';
+        }
+
+        // Financing activities: Loans, equity, dividends, capital
+        if (
+            str_contains($description, 'loan') || str_contains($description, 'equity') ||
+            str_contains($description, 'dividend') || str_contains($description, 'capital') ||
+            str_contains($description, 'قرض') || str_contains($description, 'رأس المال')
+        ) {
+            return 'financing';
+        }
+
         // Operating activities: Sales, purchases, expenses, payments from customers, payments to suppliers
         if (
             str_contains($description, 'sale') || str_contains($description, 'invoice') ||
@@ -442,22 +505,6 @@ class AccountingService
             str_contains($description, 'receipt') || str_contains($description, 'payment')
         ) {
             return 'operating';
-        }
-
-        // Investing activities: Purchase/sale of fixed assets, investments
-        if (
-            str_contains($description, 'fixed asset') || str_contains($description, 'investment') ||
-            str_contains($description, 'equipment') || str_contains($description, 'property')
-        ) {
-            return 'investing';
-        }
-
-        // Financing activities: Loans, equity, dividends
-        if (
-            str_contains($description, 'loan') || str_contains($description, 'equity') ||
-            str_contains($description, 'dividend') || str_contains($description, 'capital')
-        ) {
-            return 'financing';
         }
 
         // Default to operating

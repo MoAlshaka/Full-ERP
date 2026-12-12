@@ -36,7 +36,13 @@
                             <tr>
                                 <td class="font-weight-bold">{{ $center->code ?: '-' }}</td>
                                 <td class="font-weight-bold text-primary">{{ $center->name }}</td>
-                                <td>{!! $center->parent ? '<span class="badge badge-light">'.$center->parent->name.'</span>' : '<span class="text-muted">'.___('Main').'</span>' !!}</td>
+                                <td>
+                                    @if($center->parent)
+                                        <span class="badge badge-light">{{ $center->parent->name }}</span>
+                                    @else
+                                        <span class="text-muted">{{ ___('Main') }}</span>
+                                    @endif
+                                </td>
                                 <td>{{ \Illuminate\Support\Str::limit($center->description, 30) }}</td>
                                 <td>
                                     <div class="custom-control custom-switch custom-switch-md">

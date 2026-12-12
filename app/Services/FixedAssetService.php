@@ -11,7 +11,8 @@ class FixedAssetService
 {
     public function __construct(
         protected AccountingService $accountingService,
-        protected DocumentNumberService $documentNumberService
+        protected DocumentNumberService $documentNumberService,
+        protected PeriodLockService $periodLockService
     ) {}
 
     /**
@@ -20,6 +21,7 @@ class FixedAssetService
     public function createAsset(array $data)
     {
         return DB::transaction(function () use ($data) {
+            $this->periodLockService->assertOpen($data['purchase_date']);
             $tenantId = TenantContext::id();
 
             $asset = FixedAsset::create([
@@ -77,18 +79,30 @@ class FixedAssetService
             return null;
         }
 
-        $annualDepreciation = $asset->calculateAnnualDepreciation();
+        // Prevent duplicate depreciation for the same calendar year
+        if ($asset->depreciationEntries()->whereYear('depreciation_date', $year)->exists()) {
+            return null;
+        }
+
+        $depreciableRemaining = max(
+            0,
+            (float) $asset->purchase_cost - (float) $asset->salvage_value - (float) $asset->calculateAccumulatedDepreciation()
+        );
+        $annualDepreciation = min((float) $asset->calculateAnnualDepreciation(), $depreciableRemaining);
 
         if ($annualDepreciation <= 0) {
             return null;
         }
 
-        return DB::transaction(function () use ($asset, $annualDepreciation, $year) {
+        $depreciationDate = now()->format('Y-m-d');
+        $this->periodLockService->assertOpen($depreciationDate);
+
+        return DB::transaction(function () use ($asset, $annualDepreciation, $year, $depreciationDate) {
             // Create depreciation entry
             $depreciation = FixedAssetDepreciation::create([
                 'tenant_id' => $asset->tenant_id,
                 'fixed_asset_id' => $asset->id,
-                'depreciation_date' => now()->format('Y-m-d'),
+                'depreciation_date' => $depreciationDate,
                 'amount' => $annualDepreciation,
                 'notes' => ___('Depreciation for year ') . $year,
             ]);
@@ -100,7 +114,7 @@ class FixedAssetService
             ]);
 
             // Record accounting entry
-            $this->recordDepreciationEntry($asset, $annualDepreciation);
+            $this->recordDepreciationEntry($asset, $annualDepreciation, $depreciationDate);
 
             return $depreciation;
         });
@@ -111,10 +125,17 @@ class FixedAssetService
      */
     public function disposeAsset(FixedAsset $asset, array $data)
     {
-        return DB::transaction(function () use ($asset, $data) {
+        if (!$asset->is_active) {
+            throw new \Exception(___('Fixed asset is already disposed.'));
+        }
+
+        $disposalDate = $data['disposal_date'] ?? now()->format('Y-m-d');
+        $this->periodLockService->assertOpen($disposalDate);
+
+        return DB::transaction(function () use ($asset, $data, $disposalDate) {
             $asset->update([
                 'is_active' => false,
-                'disposal_date' => $data['disposal_date'] ?? now()->format('Y-m-d'),
+                'disposal_date' => $disposalDate,
                 'disposal_reason' => $data['disposal_reason'],
                 'disposal_value' => $data['disposal_value'] ?? 0,
             ]);
@@ -127,12 +148,31 @@ class FixedAssetService
     }
 
     /**
+     * Resolve the leaf Fixed Assets account (1202 preferred, fallback to 1200 for legacy/tests).
+     */
+    private function resolveFixedAssetAccount()
+    {
+        $account = $this->accountingService->getAccountByCode('1202')
+            ?? $this->accountingService->getAccountByCode('1200');
+
+        if (!$account) {
+            throw new \Exception(___('Fixed Assets account (1202/1200) is missing from Chart of Accounts.'));
+        }
+
+        return $account;
+    }
+
+    /**
      * Record accounting entry for asset purchase.
      */
     private function recordAssetPurchase(FixedAsset $asset)
     {
-        $fixedAssetAccount = $this->accountingService->getAccountByCode('1200'); // Fixed Assets account
+        $fixedAssetAccount = $this->resolveFixedAssetAccount();
         $cashAccount = $this->accountingService->getAccountByCode('1101'); // Cash account
+
+        if (!$cashAccount) {
+            throw new \Exception(___('Cash account (1101) is missing from Chart of Accounts.'));
+        }
 
         $items = [
             [
@@ -161,10 +201,14 @@ class FixedAssetService
     /**
      * Record accounting entry for depreciation.
      */
-    private function recordDepreciationEntry(FixedAsset $asset, $amount)
+    private function recordDepreciationEntry(FixedAsset $asset, $amount, ?string $date = null)
     {
         $depreciationExpenseAccount = $this->accountingService->getAccountByCode('5200'); // Depreciation Expense
         $accumulatedDepreciationAccount = $this->accountingService->getAccountByCode('1201'); // Accumulated Depreciation
+
+        if (!$depreciationExpenseAccount || !$accumulatedDepreciationAccount) {
+            throw new \Exception(___('Depreciation accounts (5200/1201) are missing from Chart of Accounts.'));
+        }
 
         $items = [
             [
@@ -182,7 +226,7 @@ class FixedAssetService
         ];
 
         $this->accountingService->createEntry(
-            now()->format('Y-m-d'),
+            $date ?? now()->format('Y-m-d'),
             ___('Depreciation: ') . $asset->name,
             $items,
             'DEP-' . $asset->asset_code,
@@ -195,24 +239,31 @@ class FixedAssetService
      */
     private function recordAssetDisposal(FixedAsset $asset)
     {
-        $netBookValue = $asset->calculateNetBookValue();
-        $disposalValue = $asset->disposal_value ?? 0;
+        $accumulatedDepreciation = (float) $asset->calculateAccumulatedDepreciation();
+        $netBookValue = (float) $asset->purchase_cost - $accumulatedDepreciation;
+        $disposalValue = (float) ($asset->disposal_value ?? 0);
         $gainLoss = $disposalValue - $netBookValue;
 
-        $fixedAssetAccount = $this->accountingService->getAccountByCode('1200');
+        $fixedAssetAccount = $this->resolveFixedAssetAccount();
         $accumulatedDepreciationAccount = $this->accountingService->getAccountByCode('1201');
         $cashAccount = $this->accountingService->getAccountByCode('1101');
-        $gainLossAccount = $this->accountingService->getAccountByCode($gainLoss >= 0 ? '4200' : '5300'); // Gain on Disposal / Loss on Disposal
+        $gainLossAccount = $this->accountingService->getAccountByCode($gainLoss >= 0 ? '4200' : '5300');
+
+        if (!$accumulatedDepreciationAccount || !$cashAccount || ($gainLoss != 0 && !$gainLossAccount)) {
+            throw new \Exception(___('Required disposal accounts (1201/1101/4200/5300) are missing from Chart of Accounts.'));
+        }
 
         $items = [];
 
-        // Debit Accumulated Depreciation
-        $items[] = [
-            'account_id' => $accumulatedDepreciationAccount->id,
-            'debit' => $asset->accumulated_depreciation,
-            'credit' => 0,
-            'description' => ___('Remove accumulated depreciation for: ') . $asset->name
-        ];
+        // Debit Accumulated Depreciation (only if > 0)
+        if ($accumulatedDepreciation > 0) {
+            $items[] = [
+                'account_id' => $accumulatedDepreciationAccount->id,
+                'debit' => $accumulatedDepreciation,
+                'credit' => 0,
+                'description' => ___('Remove accumulated depreciation for: ') . $asset->name
+            ];
+        }
 
         // Credit Fixed Asset
         $items[] = [

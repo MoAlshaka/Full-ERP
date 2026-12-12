@@ -140,9 +140,9 @@
 $(function() {
     let lineIndex = 2;
 
-    // Build account options HTML once
-    const accountOptions = `{!! collect($accounts)->map(fn($a) => '<option value="'.$a->id.'">'.$a->code.' - '.htmlspecialchars($a->name, ENT_QUOTES).'</option>')->join('') !!}`;
-    const ccOptions = `{!! collect($costCenters)->map(fn($c) => '<option value="'.$c->id.'">'.htmlspecialchars($c->name, ENT_QUOTES).'</option>')->join('') !!}`;
+    // Build account options HTML safely from JSON
+    const accountOptions = @json(collect($accounts)->map(fn($a) => '<option value="'.(int)$a->id.'">'.e($a->code).' - '.e($a->name).'</option>')->join(''));
+    const ccOptions = @json(collect($costCenters)->map(fn($c) => '<option value="'.(int)$c->id.'">'.e($c->name).'</option>')->join(''));
 
     function initSelect2(row) {
         row.find('.select2-account').select2({ theme: 'bootstrap4', width: '100%', placeholder: '-- {{ ___("Account") }} --' });

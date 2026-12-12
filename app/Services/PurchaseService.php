@@ -186,22 +186,27 @@ class PurchaseService
             }
         }
 
-        if ($invoice->paid_amount > 0) {
-            $cashAcc = $this->accountingService->getAccountByCode('1101');
+        $effectivePaid = min(max(0, (float) $invoice->paid_amount), (float) $invoice->total_amount);
+        $effectiveDue = max(0, (float) $invoice->total_amount - $effectivePaid);
+
+        if ($effectivePaid > 0) {
+            $paymentAccountCode = $invoice->payment_method === 'bank' ? '1102' : '1101';
+            $cashAcc = $this->accountingService->getAccountByCode($paymentAccountCode)
+                ?? $this->accountingService->getAccountByCode('1101');
             $items[] = [
                 'account_id' => $cashAcc->id,
                 'debit' => 0,
-                'credit' => $invoice->paid_amount,
+                'credit' => $effectivePaid,
                 'description' => ___('Payment for Purchase #') . $invoice->reference_no
             ];
         }
 
-        if ($invoice->due_amount > 0) {
+        if ($effectiveDue > 0) {
             $payableAcc = $this->accountingService->getAccountByCode('2101');
             $items[] = [
                 'account_id' => $payableAcc->id,
                 'debit' => 0,
-                'credit' => $invoice->due_amount,
+                'credit' => $effectiveDue,
                 'description' => ___('Credit purchase from #') . $invoice->reference_no
             ];
         }
@@ -222,15 +227,17 @@ class PurchaseService
     {
         $subtotal = collect($items)->sum(fn ($item) => $item['quantity'] * $item['cost_price']);
         $taxAmount = $taxAmountOverride ?? (($subtotal - $discount) * ($taxRate / 100));
-        $totalAmount = ($subtotal - $discount) + $taxAmount;
-        $dueAmount = max(0, $totalAmount - $paidAmount);
+        $totalAmount = max(0, ($subtotal - $discount) + $taxAmount);
+        $effectivePaid = min(max(0, (float) $paidAmount), $totalAmount);
+        $dueAmount = max(0, $totalAmount - $effectivePaid);
 
         return [
             'subtotal' => $subtotal,
             'total_amount' => $totalAmount,
             'tax_amount' => $taxAmount,
+            'paid_amount' => $effectivePaid,
             'due_amount' => $dueAmount,
-            'payment_status' => $dueAmount <= 0 ? 'paid' : ($paidAmount > 0 ? 'partial' : 'unpaid'),
+            'payment_status' => $dueAmount <= 0 ? 'paid' : ($effectivePaid > 0 ? 'partial' : 'unpaid'),
         ];
     }
 

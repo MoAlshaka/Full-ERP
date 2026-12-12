@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Support\TenantContext;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rule;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\Models\Permission;
 
@@ -21,8 +22,8 @@ class UserController extends Controller implements HasMiddleware
     public static function middleware(): array
     {
         return [
-            new Middleware('permission:view users', only: ['index', 'create']),
-            new Middleware('permission:create users', only: ['store']),
+            new Middleware('permission:view users', only: ['index']),
+            new Middleware('permission:create users', only: ['create', 'store']),
             new Middleware('permission:edit users', only: ['edit', 'update']),
             new Middleware('permission:delete users', only: ['destroy']),
         ];
@@ -47,12 +48,16 @@ class UserController extends Controller implements HasMiddleware
 
     public function store(Request $request)
     {
+        $tenantId = TenantContext::id();
+
         $request->validate([
             'name' => 'required|string|max:255',
             'email' => 'required|string|email|max:255|unique:users',
             'password' => 'required|string|min:8|confirmed',
             'roles' => 'nullable|array',
+            'roles.*' => ['string', Rule::exists('roles', 'name')->where('tenant_id', $tenantId)->where('guard_name', 'web')],
             'permissions' => 'nullable|array',
+            'permissions.*' => ['string', Rule::exists('permissions', 'name')->where('guard_name', 'web')],
         ]);
 
         $user = User::create([
@@ -81,6 +86,10 @@ class UserController extends Controller implements HasMiddleware
     {
         $this->ensureBelongsToTenant($user);
 
+        if ($user->isOwner() && !auth()->user()->isOwner()) {
+            abort(403, ___('Only the system owner can modify the owner account.'));
+        }
+
         $roles = Role::where('tenant_id', auth()->user()->tenant_id)->get();
         $permissions = Permission::where('guard_name', 'web')->get();
         $userRoles = $user->roles->pluck('name')->toArray();
@@ -93,10 +102,20 @@ class UserController extends Controller implements HasMiddleware
     {
         $this->ensureBelongsToTenant($user);
 
+        if ($user->isOwner() && !auth()->user()->isOwner()) {
+            abort(403, ___('Only the system owner can modify the owner account.'));
+        }
+
+        $tenantId = TenantContext::id();
+
         $request->validate([
             'name' => 'required|string|max:255',
             'email' => 'required|string|email|max:255|unique:users,email,' . $user->id,
             'password' => 'nullable|string|min:8|confirmed',
+            'roles' => 'nullable|array',
+            'roles.*' => ['string', Rule::exists('roles', 'name')->where('tenant_id', $tenantId)->where('guard_name', 'web')],
+            'permissions' => 'nullable|array',
+            'permissions.*' => ['string', Rule::exists('permissions', 'name')->where('guard_name', 'web')],
         ]);
 
         $data = [
@@ -110,8 +129,10 @@ class UserController extends Controller implements HasMiddleware
 
         $user->update($data);
 
-        $user->syncRoles($request->roles ?? []);
-        $user->syncPermissions($request->permissions ?? []);
+        if (!$user->isOwner()) {
+            $user->syncRoles($request->roles ?? []);
+            $user->syncPermissions($request->permissions ?? []);
+        }
 
         if ($request->ajax()) {
             return response()->json(['message' => ___('User updated successfully.')]);
@@ -125,6 +146,10 @@ class UserController extends Controller implements HasMiddleware
 
         if ($user->isOwner()) {
             return back()->with('error', ___('The system owner cannot be deleted.'));
+        }
+
+        if ($user->id === auth()->id()) {
+            return back()->with('error', ___('You cannot delete your own account.'));
         }
 
         $user->delete();

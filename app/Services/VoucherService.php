@@ -6,6 +6,8 @@ use App\Models\Voucher;
 use App\Models\Customer;
 use App\Models\Supplier;
 use App\Models\Account;
+use App\Models\SalesInvoice;
+use App\Models\PurchaseInvoice;
 use Illuminate\Support\Facades\DB;
 use App\Support\TenantContext;
 
@@ -40,8 +42,9 @@ class VoucherService
                 'notes' => $data['notes'] ?? null,
             ]);
 
-            // 2. Update Customer/Supplier balances if applicable
+            // 2. Update Customer/Supplier balances & allocate FIFO to open invoices
             $this->updateEntityBalance($voucher);
+            $this->allocateVoucherToOpenInvoices($voucher);
 
             // 3. Record Accounting Entry
             $this->recordAccountingEntry($voucher);
@@ -64,17 +67,90 @@ class VoucherService
     {
         if ($voucher->customer_id) {
             $customer = Customer::find($voucher->customer_id);
-            if ($voucher->type == 'receipt') {
-                $customer->decrement('current_balance', $voucher->amount);
-            } else {
-                $customer->increment('current_balance', $voucher->amount);
+            if ($customer) {
+                if ($voucher->type == 'receipt') {
+                    $customer->decrement('current_balance', $voucher->amount);
+                } else {
+                    $customer->increment('current_balance', $voucher->amount);
+                }
             }
         } elseif ($voucher->supplier_id) {
             $supplier = Supplier::find($voucher->supplier_id);
-            if ($voucher->type == 'receipt') {
-                $supplier->increment('current_balance', $voucher->amount);
-            } else {
-                $supplier->decrement('current_balance', $voucher->amount);
+            if ($supplier) {
+                if ($voucher->type == 'receipt') {
+                    $supplier->increment('current_balance', $voucher->amount);
+                } else {
+                    $supplier->decrement('current_balance', $voucher->amount);
+                }
+            }
+        }
+    }
+
+    /**
+     * Auto-allocate customer receipt vouchers to open Sales Invoices (FIFO)
+     * and supplier payment vouchers to open Purchase Invoices (FIFO)
+     * so AR/AP Aging reports reconcile with voucher settlements.
+     */
+    protected function allocateVoucherToOpenInvoices(Voucher $voucher): void
+    {
+        $remaining = (float) $voucher->amount;
+        if ($remaining <= 0) {
+            return;
+        }
+
+        if ($voucher->customer_id && $voucher->type === 'receipt') {
+            $invoices = SalesInvoice::where('tenant_id', $voucher->tenant_id)
+                ->where('customer_id', $voucher->customer_id)
+                ->where('status', 'completed')
+                ->where('due_amount', '>', 0)
+                ->orderBy('date')
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
+
+            foreach ($invoices as $invoice) {
+                if ($remaining <= 0.0001) {
+                    break;
+                }
+                $due = (float) $invoice->due_amount;
+                $apply = min($remaining, $due);
+                $newPaid = (float) $invoice->paid_amount + $apply;
+                $newDue = max(0, $due - $apply);
+
+                $invoice->update([
+                    'paid_amount' => $newPaid,
+                    'due_amount' => $newDue,
+                    'payment_status' => $newDue <= 0.0001 ? 'paid' : 'partial',
+                ]);
+
+                $remaining -= $apply;
+            }
+        } elseif ($voucher->supplier_id && $voucher->type === 'payment') {
+            $invoices = PurchaseInvoice::where('tenant_id', $voucher->tenant_id)
+                ->where('supplier_id', $voucher->supplier_id)
+                ->where('status', 'completed')
+                ->where('due_amount', '>', 0)
+                ->orderBy('date')
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
+
+            foreach ($invoices as $invoice) {
+                if ($remaining <= 0.0001) {
+                    break;
+                }
+                $due = (float) $invoice->due_amount;
+                $apply = min($remaining, $due);
+                $newPaid = (float) $invoice->paid_amount + $apply;
+                $newDue = max(0, $due - $apply);
+
+                $invoice->update([
+                    'paid_amount' => $newPaid,
+                    'due_amount' => $newDue,
+                    'payment_status' => $newDue <= 0.0001 ? 'paid' : 'partial',
+                ]);
+
+                $remaining -= $apply;
             }
         }
     }

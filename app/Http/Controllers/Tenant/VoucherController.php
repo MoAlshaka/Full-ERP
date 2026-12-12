@@ -43,13 +43,14 @@ class VoucherController extends Controller implements HasMiddleware
         $customers = Customer::where('status', 1)->get();
         $suppliers = Supplier::where('status', 1)->get();
 
-        // Safes/Banks: Children of Cash (1100 range) or Bank (1102)
-        // For simplicity, select accounts where is_group is false and type is asset
+        // Safes/Banks only: Main Cash (1101) & Bank (1102) — exclude AR (1103), Inventory (1104), VAT (1105)
         $safes = Account::where('is_group', false)
-            ->whereIn('type', ['asset'])
+            ->where('type', 'asset')
             ->where(function ($q) {
-                $q->where('code', 'like', '110%'); // Cash & Bank range in our standard COA
+                $q->where('code', 'like', '1101%')
+                    ->orWhere('code', 'like', '1102%');
             })
+            ->orderBy('code')
             ->get();
 
         // Other accounts for general ledger (Expenses/Income)
