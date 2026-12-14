@@ -128,6 +128,26 @@ class AccountingAndAgingHttpTest extends TestCase
             'mappings' => ['revenue' => $revAcc->id],
         ]);
         $post->assertRedirect();
+
+        // Change inventory_adjustment to 5101, then verify install-defaults resets it back to 5102
+        $acc5101 = Account::where('tenant_id', $this->tenant->id)->where('code', '5101')->firstOrFail();
+        $acc5102 = Account::where('tenant_id', $this->tenant->id)->where('code', '5102')->firstOrFail();
+
+        $this->post(route('tenant.accounting.mappings.update'), [
+            'mappings' => ['inventory_adjustment' => $acc5101->id],
+        ])->assertRedirect();
+
+        $this->assertSame(
+            $acc5101->id,
+            app(\App\Services\AccountResolver::class)->inventoryAdjustment(null, null, $this->tenant->id)->id
+        );
+
+        $this->post(route('tenant.accounting.mappings.install-defaults'))->assertRedirect();
+
+        $this->assertSame(
+            $acc5102->id,
+            app(\App\Services\AccountResolver::class)->inventoryAdjustment(null, null, $this->tenant->id)->id
+        );
     }
 
     public function test_inventory_adjust_insufficient_stock_returns_422_with_message(): void

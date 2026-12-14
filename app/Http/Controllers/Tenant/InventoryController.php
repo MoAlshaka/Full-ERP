@@ -77,7 +77,12 @@ class InventoryController extends Controller implements HasMiddleware
                 'notes' => $validated['notes'] ?? null,
             ]);
         } catch (\Throwable $e) {
-            return response()->json(['message' => $e->getMessage()], 422);
+            return response()->json([
+                'message' => $e->getMessage(),
+                'errors' => [
+                    'quantity' => [$e->getMessage()],
+                ],
+            ], 422);
         }
 
         return response()->json(['message' => ___('Stock adjusted successfully.')]);

@@ -135,25 +135,28 @@ class AccountResolver
     }
 
     /**
-     * Install default mappings for a tenant from its existing COA codes (idempotent).
-     * Returns the number of newly inserted mapping rows.
+     * Install default mappings for a tenant from its existing COA codes.
+     * When $overwrite is true, resets existing default mappings back to the standard COA accounts.
+     * Returns the number of inserted or updated mapping rows.
      */
-    public function installDefaultsForTenant(int $tenantId): int
+    public function installDefaultsForTenant(int $tenantId, bool $overwrite = false): int
     {
         \Database\Seeders\StandardCOASeeder::ensureVatAccountsForTenant($tenantId);
 
-        $inserted = 0;
+        $affected = 0;
 
         foreach (self::DEFAULT_LEGACY_CODES as $key => $codes) {
             $scopeHash = AccountMapping::makeScopeHash($key, null, null);
 
-            $exists = AccountMapping::withoutGlobalScopes()
-                ->where('tenant_id', $tenantId)
-                ->where('scope_hash', $scopeHash)
-                ->exists();
+            if (!$overwrite) {
+                $exists = AccountMapping::withoutGlobalScopes()
+                    ->where('tenant_id', $tenantId)
+                    ->where('scope_hash', $scopeHash)
+                    ->exists();
 
-            if ($exists) {
-                continue;
+                if ($exists) {
+                    continue;
+                }
             }
 
             $account = null;
@@ -165,21 +168,25 @@ class AccountResolver
             }
 
             if ($account) {
-                AccountMapping::withoutGlobalScopes()->create([
-                    'tenant_id' => $tenantId,
-                    'key' => $key,
-                    'product_category_id' => null,
-                    'warehouse_id' => null,
-                    'account_id' => $account->id,
-                    'scope_hash' => $scopeHash,
-                ]);
-                $inserted++;
+                AccountMapping::withoutGlobalScopes()->updateOrCreate(
+                    [
+                        'tenant_id' => $tenantId,
+                        'scope_hash' => $scopeHash,
+                    ],
+                    [
+                        'key' => $key,
+                        'product_category_id' => null,
+                        'warehouse_id' => null,
+                        'account_id' => $account->id,
+                    ]
+                );
+                $affected++;
             }
         }
 
         $this->clearCache($tenantId);
 
-        return $inserted;
+        return $affected;
     }
 
     protected function findAccountByCode(int $tenantId, string $code): ?Account

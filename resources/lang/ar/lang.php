@@ -2173,4 +2173,5 @@ return array (
   'reconciled_net_cash_from_operating_activities' => 'صافي النقد التشغيلي بعد المصالحة',
   'view_journal_entry' => 'عرض القيد اليومي',
   'key' => 'المفتاح',
+  'insufficient_stock_for_this_adjustment_available' => 'الكمية غير كافية لهذه التسوية. المتاح: ',
 );

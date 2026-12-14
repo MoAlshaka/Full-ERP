@@ -221,13 +221,20 @@ $(function () {
             error: function(xhr) {
                 btn.prop('disabled', false).text("{{ ___('Process Adjustment') }}");
                 if(xhr.status === 422) {
-                    let errors = xhr.responseJSON.errors;
-                    let html = '<ul>';
-                    $.each(errors, function(key, val) {
-                        html += '<li>'+val[0]+'</li>';
-                    });
+                    let data = xhr.responseJSON || {};
+                    let html = '<ul class="mb-0">';
+                    if (data.errors) {
+                        $.each(data.errors, function(key, val) {
+                            html += '<li>' + val[0] + '</li>';
+                        });
+                    } else if (data.message) {
+                        html += '<li>' + data.message + '</li>';
+                    }
                     html += '</ul>';
                     $('#formErrors').removeClass('d-none').html(html);
+                    if (data.message) {
+                        toastr.error(data.message);
+                    }
                 } else {
                     toastr.error("{{ ___('System error.') }}");
                 }

@@ -66,7 +66,7 @@
                                         <td>{{ $keyLabels[$key] ?? $key }}</td>
                                         <td>
                                             @can('manage accounting')
-                                                <select name="mappings[{{ $key }}]" class="form-control form-control-modern">
+                                                <select name="mappings[{{ $key }}]" class="form-control" style="height: auto; min-height: 40px; padding: 0.45rem 0.75rem; color: #212529; background-color: #ffffff; border-radius: 8px;">
                                                     <option value="">-- {{ ___('Select Account') }} --</option>
                                                     @foreach($accounts as $acc)
                                                         <option value="{{ $acc->id }}" {{ $current && (int)$current->account_id === (int)$acc->id ? 'selected' : '' }}>

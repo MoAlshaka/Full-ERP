@@ -307,7 +307,7 @@ class AccountingController extends Controller implements HasMiddleware
     {
         $tenantId = TenantContext::id();
         \Database\Seeders\StandardCOASeeder::seedForTenant($tenantId);
-        app(\App\Services\AccountResolver::class)->installDefaultsForTenant($tenantId);
+        app(\App\Services\AccountResolver::class)->installDefaultsForTenant($tenantId, true);
 
         return redirect()->route('tenant.accounting.mappings.index')
             ->with('success', ___('Default account mappings installed successfully.'));
