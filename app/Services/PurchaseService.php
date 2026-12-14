@@ -261,6 +261,7 @@ class PurchaseService
                 'warehouse_id' => $data['warehouse_id'],
                 'date' => $data['date'],
                 'reference_no' => !empty($data['reference_no']) ? $data['reference_no'] : $this->documentNumberService->nextPurchaseReference($tenantId),
+                'external_reference' => !empty($data['external_reference']) ? $data['external_reference'] : null,
                 'status' => 'draft',
                 'payment_status' => $totals['payment_status'],
                 'payment_method' => $data['payment_method'],

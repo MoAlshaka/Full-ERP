@@ -106,6 +106,12 @@
                             <td class="text-muted pr-4">{{ ___('Payment Method:') }}</td>
                             <td class="font-weight-bold">{{ strtoupper(___($purchase->payment_method)) }}</td>
                         </tr>
+                        @if($purchase->external_reference)
+                        <tr>
+                            <td class="text-muted pr-4">{{ ___('Supplier Reference:') }}</td>
+                            <td class="font-weight-bold">{{ $purchase->external_reference }}</td>
+                        </tr>
+                        @endif
                     </table>
                 </div>
             </div>

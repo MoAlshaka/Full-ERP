@@ -76,6 +76,7 @@ class PurchaseController extends Controller implements HasMiddleware
             'warehouse_id' => ['required', new BelongsToTenant('warehouses')],
             'date' => 'required|date',
             'reference_no' => 'nullable|string|max:255',
+            'external_reference' => 'nullable|string|max:255',
             'payment_method' => 'required|in:cash,credit',
             'items' => 'required|array|min:1',
             'items.*.product_id' => ['required', new BelongsToTenant('products')],

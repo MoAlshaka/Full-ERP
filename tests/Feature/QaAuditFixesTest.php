@@ -220,4 +220,38 @@ class QaAuditFixesTest extends TestCase
         $this->assertNotEmpty(tenantCurrency());
         $this->assertStringNotContainsString('KWD', tenantCurrency());
     }
+
+    public function test_external_reference_keeps_auto_generated_document_numbers(): void
+    {
+        $purchaseService = app(\App\Services\PurchaseService::class);
+        $salesService = app(\App\Services\SalesService::class);
+
+        $supplier = Supplier::create(['tenant_id' => $this->tenant->id, 'name' => 'Sup Ext', 'status' => true]);
+        $customer = Customer::create(['tenant_id' => $this->tenant->id, 'name' => 'Cus Ext', 'status' => true]);
+        $product = Product::factory()->create(['tenant_id' => $this->tenant->id, 'cost_price' => 10, 'selling_price' => 20]);
+
+        $purchase = $purchaseService->createDraftInvoice([
+            'supplier_id' => $supplier->id,
+            'warehouse_id' => $this->warehouse->id,
+            'date' => '2026-12-14',
+            'external_reference' => 'SUP-PAPER-999',
+            'payment_method' => 'credit',
+            'items' => [['product_id' => $product->id, 'quantity' => 2, 'cost_price' => 10]],
+        ], $this->tenant->id);
+
+        $this->assertStringStartsWith('PUR-', $purchase->reference_no);
+        $this->assertEquals('SUP-PAPER-999', $purchase->external_reference);
+
+        $sale = $salesService->createDraftInvoice([
+            'customer_id' => $customer->id,
+            'warehouse_id' => $this->warehouse->id,
+            'date' => '2026-12-14',
+            'external_reference' => 'CUST-PO-777',
+            'payment_method' => 'credit',
+            'items' => [['product_id' => $product->id, 'quantity' => 1, 'unit_price' => 20]],
+        ], $this->tenant->id);
+
+        $this->assertStringStartsWith('SAL-', $sale->invoice_no);
+        $this->assertEquals('CUST-PO-777', $sale->external_reference);
+    }
 }

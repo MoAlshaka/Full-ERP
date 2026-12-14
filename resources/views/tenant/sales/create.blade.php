@@ -44,8 +44,8 @@
                             </div>
                             <div class="row mt-3">
                                 <div class="col-md-4 form-group form-group-modern">
-                                    <label>{{ ___('Invoice #') }}</label>
-                                    <input type="text" name="invoice_no" class="form-control form-control-modern" placeholder="Ex: SAL-12345">
+                                    <label>{{ ___('Customer Reference / PO # (Optional)') }}</label>
+                                    <input type="text" name="external_reference" class="form-control form-control-modern" placeholder="{{ ___('External Ref (Auto SAL- generated)') }}">
                                 </div>
                                 <div class="col-md-4 form-group form-group-modern">
                                     <label>{{ ___('Payment Method') }}</label>

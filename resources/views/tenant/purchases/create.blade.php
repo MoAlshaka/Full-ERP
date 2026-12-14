@@ -53,8 +53,8 @@
                                     <input type="date" name="date" class="form-control form-control-modern" value="{{ date('Y-m-d') }}" required>
                                 </div>
                                 <div class="col-md-4 form-group form-group-modern">
-                                    <label>{{ ___('Reference / Invoice #') }}</label>
-                                    <input type="text" name="reference_no" class="form-control form-control-modern" placeholder="Ex: INV-12345">
+                                    <label>{{ ___('Supplier Reference (Optional)') }}</label>
+                                    <input type="text" name="external_reference" class="form-control form-control-modern" placeholder="{{ ___('Vendor Invoice # (Auto PUR- generated)') }}">
                                 </div>
                                 <div class="col-md-4 form-group form-group-modern">
                                     <label>{{ ___('Payment Method') }}</label>

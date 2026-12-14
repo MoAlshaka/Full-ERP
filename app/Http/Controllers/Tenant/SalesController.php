@@ -73,6 +73,7 @@ class SalesController extends Controller implements HasMiddleware
             'delegate_id' => ['nullable', new BelongsToTenant('delegates')],
             'date' => 'required|date',
             'invoice_no' => 'nullable|string|max:255',
+            'external_reference' => 'nullable|string|max:255',
             'payment_method' => 'required|in:cash,credit',
             'items' => 'required|array|min:1',
             'items.*.product_id' => ['required', new BelongsToTenant('products')],

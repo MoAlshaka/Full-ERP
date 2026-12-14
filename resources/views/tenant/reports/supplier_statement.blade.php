@@ -99,9 +99,7 @@
                                 <td>{{ $t['reference'] }}</td>
                                 <td>
                                     {{ $t['description'] }}
-                                    @if($t['type'] === 'invoice')
-                                        <span class="badge badge-soft-warning ml-1 no-print">{{ ___('Purchase') }}</span>
-                                    @elseif($t['type'] === 'payment')
+                                    @if($t['type'] === 'payment')
                                         <span class="badge badge-soft-success ml-1 no-print">{{ ___('Payment') }}</span>
                                     @endif
                                 </td>
