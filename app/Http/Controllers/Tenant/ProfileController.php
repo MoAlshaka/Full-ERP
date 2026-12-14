@@ -45,13 +45,45 @@ class ProfileController extends Controller implements HasMiddleware
         $user->email = $validated['email'];
 
         if ($request->hasFile('avatar')) {
-            // Delete old avatar
-            if ($user->avatar) {
+            // Delete old disk avatar if it was a file path (not a data URI)
+            if ($user->avatar && !str_starts_with($user->avatar, 'data:')) {
                 \Illuminate\Support\Facades\Storage::disk('public')->delete($user->avatar);
             }
-            // Store new avatar
-            $path = $request->file('avatar')->store('avatars', 'public');
-            $user->avatar = $path;
+
+            // Store avatar directly as a compact data URI so it persists across stateless/serverless hosts (e.g. Wasmer)
+            $file = $request->file('avatar');
+            $mime = $file->getMimeType() ?: 'image/png';
+            $raw = file_get_contents($file->getRealPath());
+
+            if (function_exists('imagecreatefromstring') && $raw !== false) {
+                $img = @imagecreatefromstring($raw);
+                if ($img !== false) {
+                    $w = imagesx($img);
+                    $h = imagesy($img);
+                    $max = 256;
+                    if ($w > $max || $h > $max) {
+                        $ratio = min($max / $w, $max / $h);
+                        $nw = max(1, (int) round($w * $ratio));
+                        $nh = max(1, (int) round($h * $ratio));
+                        $resized = imagecreatetruecolor($nw, $nh);
+                        imagealphablending($resized, false);
+                        imagesavealpha($resized, true);
+                        imagecopyresampled($resized, $img, 0, 0, 0, 0, $nw, $nh, $w, $h);
+                        imagedestroy($img);
+                        $img = $resized;
+                    }
+                    ob_start();
+                    imagepng($img, null, 7);
+                    $encoded = ob_get_clean();
+                    imagedestroy($img);
+                    if ($encoded !== false && strlen($encoded) > 0) {
+                        $raw = $encoded;
+                        $mime = 'image/png';
+                    }
+                }
+            }
+
+            $user->avatar = 'data:' . $mime . ';base64,' . base64_encode((string) $raw);
         }
 
         if ($request->filled('new_password')) {
