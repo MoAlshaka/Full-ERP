@@ -13,6 +13,10 @@ class PurchaseInvoice extends Model
 
     protected $guarded = ['id'];
 
+    protected $casts = [
+        'date' => 'date',
+    ];
+
     public function supplier()
     {
         return $this->belongsTo(Supplier::class);

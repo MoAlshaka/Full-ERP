@@ -93,7 +93,7 @@
                     <div class="kanban-card" data-id="{{ $deal->id }}">
                         <div class="status-badge bg-{{ $key }}"></div>
                         <span class="title">{{ $deal->title }}</span>
-                        <div class="value">{{ number_format($deal->value, 2) }} {{ ___('SAR') }}</div>
+                        <div class="value">{{ number_format($deal->value, 2) }} {{ tenantCurrency() }}</div>
                         
                         <div class="probability-container">
                             <div class="d-flex justify-content-between small text-muted mb-1">

@@ -15,6 +15,7 @@ use App\Support\TenantContext;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
+use Illuminate\Support\Facades\DB;
 
 class PurchaseController extends Controller implements HasMiddleware
 {
@@ -90,11 +91,13 @@ class PurchaseController extends Controller implements HasMiddleware
         ]);
 
         try {
-            $invoice = $this->purchaseService->createDraftInvoice($validated, TenantContext::id());
+            DB::transaction(function () use ($validated) {
+                $invoice = $this->purchaseService->createDraftInvoice($validated, TenantContext::id());
 
-            if ($validated['action'] === 'complete') {
-                $this->purchaseService->completeInvoice($invoice);
-            }
+                if ($validated['action'] === 'complete') {
+                    $this->purchaseService->completeInvoice($invoice);
+                }
+            });
 
             return response()->json([
                 'message' => $validated['action'] === 'complete'
@@ -102,8 +105,11 @@ class PurchaseController extends Controller implements HasMiddleware
                     : ___('Invoice saved as draft.'),
                 'redirect' => route('tenant.purchases.index'),
             ]);
+        } catch (\Illuminate\Database\QueryException $e) {
+            \Illuminate\Support\Facades\Log::error('Purchase store DB error: ' . $e->getMessage());
+            return response()->json(['message' => ___('A database error occurred while processing the invoice.')], 500);
         } catch (\Exception $e) {
-            return response()->json(['message' => ___('Error occurred:') . ' ' . $e->getMessage()], 500);
+            return response()->json(['message' => $e->getMessage()], 422);
         }
     }
 

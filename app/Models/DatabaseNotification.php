@@ -6,7 +6,11 @@ use Illuminate\Notifications\DatabaseNotification as LaravelDatabaseNotification
 
 class DatabaseNotification extends LaravelDatabaseNotification
 {
-    protected $guarded = ['id'];
+    /**
+     * Notifications use UUID string primary keys assigned on creation;
+     * do not guard 'id' or Laravel will strip it and trigger SQL 1364.
+     */
+    protected $guarded = [];
 
     /**
      * Scope a query to only include notifications for a specific tenant.

@@ -10,12 +10,14 @@
 @section('content')
 <div class="content animate-fade-in">
     <div class="container-fluid">
+        @can('manage brands')
         <!-- Add Button -->
         <div class="d-flex mb-3">
             <button type="button" class="btn btn-success btn-add" style="border-radius: 50rem; padding: 0.75rem 1.5rem;">
                 <i class="fas fa-plus"></i> {{ ___('Add Brand') }}
             </button>
         </div>
+        @endcan
         <!-- Filters -->
         <div class="card card-modern mb-4">
             <div class="card-body">

@@ -9,12 +9,14 @@
 @section('content')
 <div class="content animate-fade-in">
     <div class="container-fluid">
+        @can('manage accounting')
         <!-- Header Actions -->
         <div class="d-flex justify-content-between mb-3">
             <a href="{{ route('tenant.journal.create') }}" class="btn btn-success" style="border-radius: 50rem; padding: 0.75rem 1.5rem;">
                 <i class="fas fa-plus"></i> {{ ___('New Journal Entry') }}
             </a>
         </div>
+        @endcan
 
         <!-- Filters -->
         <div class="card card-modern mb-4">

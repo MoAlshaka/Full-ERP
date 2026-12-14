@@ -119,6 +119,53 @@ if (!function_exists('isActiveRoute')) {
  * get current business type record from the url
  */
 /**
+ * Resolve the current tenant model or a specific tenant attribute/setting.
+ */
+if (!function_exists('tenant')) {
+    function tenant(?string $key = null)
+    {
+        $user = auth()->user();
+        $tenant = $user && method_exists($user, 'tenant') ? $user->tenant : null;
+
+        if ($key === null) {
+            return $tenant;
+        }
+
+        $settingMap = [
+            'name' => 'company_name',
+            'address' => 'company_address',
+            'phone' => 'company_phone',
+            'email' => 'company_email',
+        ];
+
+        if (isset($settingMap[$key])) {
+            $settingVal = \App\Models\TenantSetting::get($settingMap[$key]);
+            if ($settingVal !== null && $settingVal !== '') {
+                return $settingVal;
+            }
+        }
+
+        if ($tenant && isset($tenant->{$key}) && $tenant->{$key} !== '') {
+            return $tenant->{$key};
+        }
+
+        return \App\Models\TenantSetting::get($key);
+    }
+}
+
+/**
+ * Get the current tenant's configured display currency.
+ */
+if (!function_exists('tenantCurrency')) {
+    function tenantCurrency(): string
+    {
+        $code = \App\Models\TenantSetting::get('currency', 'SAR');
+
+        return (string) ___($code);
+    }
+}
+
+/**
  * Notify all users in a tenant.
  */
 if (!function_exists('notifyTenant')) {
@@ -128,6 +175,13 @@ if (!function_exists('notifyTenant')) {
             return;
         }
 
-        \App\Jobs\NotifyTenantJob::dispatch($tenantId, $title, $message, $actionUrl, $type);
+        try {
+            \App\Jobs\NotifyTenantJob::dispatch($tenantId, $title, $message, $actionUrl, $type);
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('Tenant notification dispatch failed: ' . $e->getMessage(), [
+                'tenant_id' => $tenantId,
+                'title' => $title,
+            ]);
+        }
     }
 }

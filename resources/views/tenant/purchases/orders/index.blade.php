@@ -10,12 +10,14 @@
 @section('content')
 <div class="content animate-fade-in">
     <div class="container-fluid">
+        @can('manage purchase orders')
         <!-- Action Button -->
         <div class="d-flex mb-3">
             <a href="{{ route('tenant.purchase-orders.create') }}" class="btn btn-success" style="border-radius: 50rem; padding: 0.75rem 1.5rem;">
                 <i class="fas fa-plus"></i> {{ ___('Create New Order') }}
             </a>
         </div>
+        @endcan
 
         <!-- Orders Table -->
         <div class="card card-modern">

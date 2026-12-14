@@ -120,8 +120,9 @@ class StatementController extends Controller implements HasMiddleware
         if ($supplierId) {
             $supplier = Supplier::findOrFail($supplierId);
 
-            // Opening Balance = all purchase invoices - payments before fromDate
+            // Opening Balance = completed purchase invoices - payments before fromDate
             $prevInvoices = PurchaseInvoice::where('supplier_id', $supplierId)
+                ->where('status', 'completed')
                 ->where('date', '<', $fromDate)
                 ->get();
             $prevPayments = Voucher::where('supplier_id', $supplierId)
@@ -132,19 +133,20 @@ class StatementController extends Controller implements HasMiddleware
                 - $prevPayments->where('type', 'payment')->sum('amount')
                 + $prevPayments->where('type', 'receipt')->sum('amount');
 
-            // Transactions within range
+            // Transactions within range (completed invoices only — never include drafts or voided)
             $invoices = PurchaseInvoice::where('supplier_id', $supplierId)
+                ->where('status', 'completed')
                 ->whereBetween('date', [$fromDate, $toDate])
                 ->orderBy('date')
                 ->get()
                 ->map(fn($inv) => [
                     'date'        => $inv->date,
                     'type'        => 'invoice',
-                    'reference'   => $inv->invoice_no,
+                    'reference'   => $inv->reference_no,
                     'description' => ___('Purchase Invoice'),
                     'debit'       => $inv->total_amount,  // what we owe supplier
                     'credit'      => 0,
-                    'id'          => null,
+                    'id'          => $inv->id,
                 ]);
 
             $payments = Voucher::where('supplier_id', $supplierId)

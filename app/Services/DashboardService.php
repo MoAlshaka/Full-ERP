@@ -78,6 +78,17 @@ class DashboardService
 
     protected function aggregateMonthlyTotals($query, string $startDate): array
     {
+        $driver = DB::getDriverName();
+
+        if ($driver === 'sqlite') {
+            return $query
+                ->where('date', '>=', $startDate)
+                ->get(['date', 'total_amount'])
+                ->groupBy(fn ($row) => Carbon::parse($row->date)->format('Y-n'))
+                ->map(fn ($group) => (float) $group->sum('total_amount'))
+                ->all();
+        }
+
         return $query
             ->where('date', '>=', $startDate)
             ->selectRaw('YEAR(date) as year, MONTH(date) as month, SUM(total_amount) as total')
@@ -89,6 +100,8 @@ class DashboardService
 
     protected function getTopProducts(int $tenantId, Carbon $now): Collection
     {
+        $locale = app()->getLocale();
+
         return DB::table('sales_invoice_items')
             ->join('sales_invoices', 'sales_invoices.id', '=', 'sales_invoice_items.sales_invoice_id')
             ->join('products', 'products.id', '=', 'sales_invoice_items.product_id')
@@ -104,7 +117,15 @@ class DashboardService
             ->groupBy('products.id', 'products.name')
             ->orderByDesc('total_sales')
             ->limit(5)
-            ->get();
+            ->get()
+            ->map(function ($row) use ($locale) {
+                $decoded = is_string($row->name) ? json_decode($row->name, true) : null;
+                if (is_array($decoded)) {
+                    $row->name = $decoded[$locale] ?? $decoded['ar'] ?? $decoded['en'] ?? reset($decoded);
+                }
+
+                return $row;
+            });
     }
 
     protected function getTopCustomers(int $tenantId, Carbon $now): Collection

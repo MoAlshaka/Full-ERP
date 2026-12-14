@@ -38,7 +38,8 @@
 @section('content')
 <div class="content animate-fade-in">
     <div class="container-fluid">
-        <!-- Modern Stats Row -->
+        @can('view reports')
+        <!-- Modern Stats Row (Executive Financial Overview — requires view reports) -->
         <div class="row">
             <div class="col-lg-3 col-6">
                 <div class="card glass-card mb-4 border-0">
@@ -125,7 +126,7 @@
                                 <div class="activity-item pb-3 border-left pl-4 position-relative">
                                     <div class="activity-dot position-absolute" style="left: -6px; top: 0; width: 12px; height: 12px; background: #007bff; border-radius: 50%; border: 2px solid #fff;"></div>
                                     <div class="small font-weight-bold text-dark">{{ $log->user->name ?? ___('System') }}</div>
-                                    <div class="small text-muted">{{ ___($log->action) }} {{ ___($log->model_type) }}</div>
+                                    <div class="small text-muted">{{ ___($log->action) }} {{ ___(class_basename($log->model_type)) }}</div>
                                     <div class="x-small text-secondary"><i class="far fa-clock mr-1"></i> {{ $log->created_at->diffForHumans() }}</div>
                                 </div>
                                 @endforeach
@@ -204,11 +205,45 @@
                 </div>
             </div>
         </div>
+        @else
+        <!-- Role-Restricted Operational Dashboard (no company-wide financial metrics exposed) -->
+        <div class="row">
+            <div class="col-12">
+                <div class="card glass-card mb-4 border-0">
+                    <div class="card-body p-4">
+                        <h4 class="font-weight-bold mb-2">{{ ___('Welcome back') }}, {{ auth()->user()->name }}</h4>
+                        <p class="text-muted mb-3">{{ ___('Use the shortcuts below or the sidebar menu to access your authorized modules.') }}</p>
+                        <div class="d-flex flex-wrap gap-2">
+                            @can('view sales')
+                                <a href="{{ route('tenant.sales.index') }}" class="btn btn-primary mr-2 mb-2" style="border-radius: 50rem;">
+                                    <i class="fas fa-file-invoice mr-1"></i> {{ ___('Sales Invoices') }}
+                                </a>
+                            @endcan
+                            @can('manage pos')
+                                <a href="{{ route('tenant.pos.index') }}" class="btn btn-success mr-2 mb-2" style="border-radius: 50rem;">
+                                    <i class="fas fa-tv mr-1"></i> {{ ___('POS (Terminal)') }}
+                                </a>
+                            @endcan
+                            @can('view inventory')
+                                <a href="{{ route('tenant.inventory.index') }}" class="btn btn-info mr-2 mb-2" style="border-radius: 50rem;">
+                                    <i class="fas fa-cubes mr-1"></i> {{ ___('Stock Management') }}
+                                </a>
+                                <a href="{{ route('tenant.products.index') }}" class="btn btn-secondary mr-2 mb-2" style="border-radius: 50rem;">
+                                    <i class="fas fa-box mr-1"></i> {{ ___('Products') }}
+                                </a>
+                            @endcan
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        @endcan
     </div>
 </div>
 @endsection
 
 @push('scripts')
+@can('view reports')
 <script src="https://cdn.jsdelivr.net/npm/apexcharts"></script>
 <script>
 $(function() {
@@ -248,7 +283,7 @@ $(function() {
         yaxis: {
             labels: {
                 formatter: function (val) {
-                    return val.toLocaleString() + " {{ ___('EGP') }}";
+                    return val.toLocaleString() + " {{ tenantCurrency() }}";
                 }
             }
         },
@@ -294,4 +329,5 @@ $(function() {
     opChart.render();
 });
 </script>
+@endcan
 @endpush

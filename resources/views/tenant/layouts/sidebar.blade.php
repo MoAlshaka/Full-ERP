@@ -274,6 +274,7 @@
                             </p>
                         </a>
                         <ul class="nav nav-treeview">
+                            @can('view quotations')
                             <li class="nav-item">
                                 <a href="{{ route('tenant.quotations.index') }}"
                                     class="nav-link {{ request()->routeIs('tenant.quotations.*') ? 'active' : '' }}">
@@ -281,6 +282,7 @@
                                     <p>{{ ___('Quotations') }}</p>
                                 </a>
                             </li>
+                            @endcan
                             <li class="nav-item">
                                 <a href="{{ route('tenant.sales.index') }}"
                                     class="nav-link {{ request()->routeIs('tenant.sales.*') ? 'active' : '' }}">
@@ -304,6 +306,7 @@
                                     <p>{{ ___('Customers') }}</p>
                                 </a>
                             </li>
+                            @can('view delegates')
                             <li class="nav-item">
                                 <a href="{{ route('tenant.delegates.index') }}"
                                     class="nav-link {{ request()->routeIs('tenant.delegates.*') ? 'active' : '' }}">
@@ -311,6 +314,8 @@
                                     <p>{{ ___('Sales Delegates') }}</p>
                                 </a>
                             </li>
+                            @endcan
+                            @can('view sales returns')
                             <li class="nav-item">
                                 <a href="{{ route('tenant.sales-returns.index') }}"
                                     class="nav-link {{ request()->routeIs('tenant.sales-returns.*') ? 'active' : '' }}">
@@ -318,6 +323,7 @@
                                     <p>{{ ___('Sales Returns') }}</p>
                                 </a>
                             </li>
+                            @endcan
                             @can('manage pos')
                                 <li class="nav-item">
                                     <a href="{{ route('tenant.pos.index') }}"
@@ -392,6 +398,7 @@
                                     <p>{{ ___('Chart of Accounts') }}</p>
                                 </a>
                             </li>
+                            @can('view expenses')
                             <li class="nav-item">
                                 <a href="{{ route('tenant.expense-categories.index') }}"
                                     class="nav-link {{ request()->routeIs('tenant.expense-categories.*') ? 'active' : '' }}">
@@ -406,6 +413,8 @@
                                     <p>{{ ___('Expenses') }}</p>
                                 </a>
                             </li>
+                            @endcan
+                            @can('view ledger')
                             <li class="nav-item">
                                 <a href="{{ route('tenant.accounting.ledger') }}"
                                     class="nav-link {{ request()->routeIs('tenant.accounting.ledger') ? 'active' : '' }}">
@@ -413,6 +422,7 @@
                                     <p>{{ ___('General Ledger') }}</p>
                                 </a>
                             </li>
+                            @endcan
                             <li class="nav-item">
                                 <a href="{{ route('tenant.cost-centers.index') }}"
                                     class="nav-link {{ request()->routeIs('tenant.cost-centers.*') ? 'active' : '' }}">
@@ -427,6 +437,7 @@
                                     <p>{{ ___('Journal Entries') }}</p>
                                 </a>
                             </li>
+                            @can('view reports')
                             <li class="nav-item">
                                 <a href="{{ route('tenant.accounting.profit-loss') }}"
                                     class="nav-link {{ request()->routeIs('tenant.accounting.profit-loss') ? 'active' : '' }}">
@@ -455,6 +466,7 @@
                                     <p>{{ ___('Trial Balance') }}</p>
                                 </a>
                             </li>
+                            @endcan
                             @can('create voucher')
                                 <li class="nav-item">
                                     <a href="{{ route('tenant.vouchers.index') }}"

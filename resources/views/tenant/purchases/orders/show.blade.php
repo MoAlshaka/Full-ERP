@@ -87,7 +87,7 @@
                                 <hr>
                                 <div class="d-flex justify-content-between">
                                     <h5 class="font-weight-bold mb-0">{{ ___('Grand Total') }}</h5>
-                                    <h5 class="font-weight-bold text-success mb-0">{{ number_format($purchaseOrder->total_amount, 2) }} {{ ___('EGP') }}</h5>
+                                    <h5 class="font-weight-bold text-success mb-0">{{ number_format($purchaseOrder->total_amount, 2) }} {{ tenantCurrency() }}</h5>
                                 </div>
                             </div>
                         </div>

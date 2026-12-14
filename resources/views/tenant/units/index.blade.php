@@ -10,12 +10,14 @@
 @section('content')
 <div class="content animate-fade-in">
     <div class="container-fluid">
+        @can('manage units')
         <!-- Add Button -->
         <div class="d-flex mb-3">
             <a href="{{ route('tenant.units.create') }}" class="btn btn-success" style="border-radius: 50rem; padding: 0.75rem 1.5rem;">
                 <i class="fas fa-plus"></i> {{ ___('Add Unit') }}
             </a>
         </div>
+        @endcan
 
         <div class="card card-modern">
             <div class="card-body p-0">
