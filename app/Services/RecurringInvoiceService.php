@@ -48,6 +48,16 @@ class RecurringInvoiceService
             ]);
 
             foreach ($data['items'] as $item) {
+                $rate = !empty($item['tax_rate_id'])
+                    ? \App\Models\TaxRate::withoutGlobalScopes()->find($item['tax_rate_id'])
+                    : null;
+                $calc = app(TaxService::class)->line(
+                    (float) $item['quantity'],
+                    (float) $item['unit_price'],
+                    (float) ($item['discount'] ?? 0),
+                    $rate
+                );
+
                 RecurringInvoiceItem::create([
                     'tenant_id' => $tenantId,
                     'recurring_invoice_id' => $recurringInvoice->id,
@@ -57,6 +67,9 @@ class RecurringInvoiceService
                     'unit_price' => $item['unit_price'],
                     'discount' => $item['discount'] ?? 0,
                     'unit_id' => $item['unit_id'] ?? null,
+                    'tax_rate_id' => $item['tax_rate_id'] ?? null,
+                    'tax_base' => $calc['base'],
+                    'tax_amount' => $calc['tax'],
                 ]);
             }
 
@@ -82,7 +95,27 @@ class RecurringInvoiceService
             $recurringInvoice->load('items.product');
 
             $invoiceNo = $this->documentNumberService->nextSalesInvoice($tenantId);
-            $totalAmount = $recurringInvoice->total_amount;
+            $taxService = app(TaxService::class);
+            $computedItems = [];
+            $totalTax = 0.0;
+            $grandTotal = 0.0;
+
+            foreach ($recurringInvoice->items as $item) {
+                $rate = $item->tax_rate_id
+                    ? \App\Models\TaxRate::withoutGlobalScopes()->find($item->tax_rate_id)
+                    : null;
+                $calc = $taxService->line(
+                    (float) $item->quantity,
+                    (float) $item->unit_price,
+                    (float) ($item->discount ?? 0),
+                    $rate
+                );
+                $computedItems[] = ['item' => $item, 'calc' => $calc];
+                $totalTax += $calc['tax'];
+                $grandTotal += $calc['total'];
+            }
+
+            $totalAmount = $totalTax > 0 ? round($grandTotal, 3) : (float) $recurringInvoice->total_amount;
 
             $salesInvoice = SalesInvoice::create([
                 'tenant_id' => $tenantId,
@@ -94,7 +127,7 @@ class RecurringInvoiceService
                 'payment_status' => 'unpaid',
                 'payment_method' => 'credit',
                 'total_amount' => $totalAmount,
-                'tax_amount' => 0,
+                'tax_amount' => round($totalTax, 3),
                 'discount_amount' => 0,
                 'paid_amount' => 0,
                 'due_amount' => $totalAmount,
@@ -102,9 +135,10 @@ class RecurringInvoiceService
                 'recurring_invoice_id' => $recurringInvoice->id,
             ]);
 
-            foreach ($recurringInvoice->items as $item) {
+            foreach ($computedItems as $row) {
+                $item = $row['item'];
+                $calc = $row['calc'];
                 $product = $item->product;
-                $subtotal = ($item->quantity * $item->unit_price) - $item->discount;
 
                 SalesInvoiceItem::create([
                     'sales_invoice_id' => $salesInvoice->id,
@@ -113,7 +147,10 @@ class RecurringInvoiceService
                     'quantity' => $item->quantity,
                     'unit_price' => $item->unit_price,
                     'cost_price' => $product->cost_price ?? 0,
-                    'subtotal' => $subtotal,
+                    'subtotal' => $calc['base'],
+                    'tax_rate_id' => $item->tax_rate_id,
+                    'tax_base' => $calc['base'],
+                    'tax_amount' => $calc['tax'],
                 ]);
             }
 

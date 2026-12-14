@@ -83,17 +83,55 @@ class SalesService
      */
     public function createDraftInvoice(array $data, int $tenantId): SalesInvoice
     {
-        $totals = $this->calculateInvoiceTotals(
-            $data['items'],
-            (float) ($data['discount_amount'] ?? 0),
-            (float) ($data['tax_amount'] ?? 0),
-            (float) ($data['paid_amount'] ?? 0)
-        );
+        /** @var TaxService $taxService */
+        $taxService = app(TaxService::class);
+
+        $taxRateIds = collect($data['items'])->pluck('tax_rate_id')->filter()->unique()->all();
+        $taxRates = !empty($taxRateIds)
+            ? \App\Models\TaxRate::withoutGlobalScopes()->whereIn('id', $taxRateIds)->get()->keyBy('id')
+            : collect();
+
+        $hasLineTaxes = !empty($taxRateIds);
+        $computedLines = [];
+        $lineTaxSum = 0.0;
+        $lineTotalSum = 0.0;
+
+        foreach ($data['items'] as $idx => $item) {
+            $rate = !empty($item['tax_rate_id']) ? $taxRates->get($item['tax_rate_id']) : null;
+            $calc = $taxService->line(
+                (float) ($item['quantity'] ?? 0),
+                (float) ($item['unit_price'] ?? 0),
+                (float) ($item['discount'] ?? 0),
+                $rate
+            );
+            $computedLines[$idx] = $calc;
+            $lineTaxSum += $calc['tax'];
+            $lineTotalSum += $calc['total'];
+        }
+
+        $discountAmount = (float) ($data['discount_amount'] ?? 0);
+        $taxAmount = $hasLineTaxes ? round($lineTaxSum, 3) : (float) ($data['tax_amount'] ?? 0);
+        $paidAmount = (float) ($data['paid_amount'] ?? 0);
+
+        if ($hasLineTaxes) {
+            $totalAmount = max(0.0, round($lineTotalSum - $discountAmount, 3));
+            $effectivePaid = min(max(0.0, $paidAmount), $totalAmount);
+            $dueAmount = max(0.0, round($totalAmount - $effectivePaid, 3));
+            $totals = [
+                'subtotal' => round(collect($computedLines)->sum('base'), 3),
+                'total_amount' => $totalAmount,
+                'paid_amount' => $effectivePaid,
+                'due_amount' => $dueAmount,
+                'payment_status' => $dueAmount <= 0.0001 ? 'paid' : ($effectivePaid > 0.0001 ? 'partial' : 'unpaid'),
+            ];
+        } else {
+            $totals = $this->calculateInvoiceTotals($data['items'], $discountAmount, $taxAmount, $paidAmount);
+        }
 
         $productIds = collect($data['items'])->pluck('product_id')->unique()->all();
         $products = Product::whereIn('id', $productIds)->get()->keyBy('id');
 
-        return DB::transaction(function () use ($data, $tenantId, $totals, $products) {
+        return DB::transaction(function () use ($data, $tenantId, $totals, $products, $taxAmount, $computedLines) {
             $invoice = SalesInvoice::create([
                 'tenant_id' => $tenantId,
                 'customer_id' => $data['customer_id'],
@@ -107,16 +145,17 @@ class SalesService
                 'payment_status' => $totals['payment_status'],
                 'payment_method' => $data['payment_method'],
                 'total_amount' => $totals['total_amount'],
-                'tax_amount' => $data['tax_amount'] ?? 0,
+                'tax_amount' => $taxAmount,
                 'discount_amount' => $data['discount_amount'] ?? 0,
                 'paid_amount' => $totals['paid_amount'],
                 'due_amount' => $totals['due_amount'],
                 'notes' => $data['notes'] ?? null,
             ]);
 
-            foreach ($data['items'] as $item) {
+            foreach ($data['items'] as $idx => $item) {
                 $product = $products->get($item['product_id']);
                 $resolvedUnitId = $item['unit_id'] ?? $product?->unit_id;
+                $calc = $computedLines[$idx];
 
                 SalesInvoiceItem::create([
                     'sales_invoice_id' => $invoice->id,
@@ -125,11 +164,14 @@ class SalesService
                     'quantity' => $item['quantity'],
                     'unit_price' => $item['unit_price'],
                     'cost_price' => $product ? $this->calculateLineCostPrice($product, $resolvedUnitId) : 0,
-                    'subtotal' => $item['quantity'] * $item['unit_price'],
+                    'subtotal' => $calc['base'],
+                    'tax_rate_id' => $item['tax_rate_id'] ?? null,
+                    'tax_base' => $calc['base'],
+                    'tax_amount' => $calc['tax'],
                 ]);
             }
 
-            return $invoice->load(['items.product', 'customer']);
+            return $invoice->load(['items.product', 'items.taxRate', 'customer']);
         });
     }
 
@@ -397,22 +439,45 @@ class SalesService
             ];
         }
 
-        // Credit: VAT Payable (vat_output)
+        // Credit: VAT Payable per distinct VAT output account (derived from line tax_rates when present)
+        $invoice->loadMissing('items.taxRate');
         if ($taxAmount > 0) {
             \Database\Seeders\StandardCOASeeder::ensureVatAccountsForTenant($invoice->tenant_id);
             cache()->forget("account_{$invoice->tenant_id}_2102");
             $resolver->clearCache($tenantId);
-            try {
-                $vatPayable = $resolver->vatOutput(null, $warehouseId, $tenantId);
-                $items[] = [
-                    'account_id' => $vatPayable->id,
-                    'debit' => 0,
-                    'credit' => $taxAmount,
-                    'description' => ___('VAT on Sale #') . $invoice->invoice_no
-                ];
-            } catch (\App\Exceptions\MissingAccountMappingException $e) {
-                // Fallback for legacy tenants without VAT account yet
-                $items[0]['credit'] += $taxAmount;
+
+            $lineTaxSum = (float) $invoice->items->sum('tax_amount');
+            if ($lineTaxSum > 0.0001) {
+                $vatByAccount = [];
+                foreach ($invoice->items as $line) {
+                    $lt = (float) $line->tax_amount;
+                    if ($lt <= 0) {
+                        continue;
+                    }
+                    $vatAccId = $line->taxRate?->output_account_id
+                        ?: $resolver->vatOutput(null, $warehouseId, $tenantId)->id;
+                    $vatByAccount[$vatAccId] = ($vatByAccount[$vatAccId] ?? 0.0) + $lt;
+                }
+                foreach ($vatByAccount as $vatAccId => $vatAmt) {
+                    $items[] = [
+                        'account_id' => $vatAccId,
+                        'debit' => 0,
+                        'credit' => round($vatAmt, 3),
+                        'description' => ___('VAT on Sale #') . $invoice->invoice_no
+                    ];
+                }
+            } else {
+                try {
+                    $vatPayable = $resolver->vatOutput(null, $warehouseId, $tenantId);
+                    $items[] = [
+                        'account_id' => $vatPayable->id,
+                        'debit' => 0,
+                        'credit' => $taxAmount,
+                        'description' => ___('VAT on Sale #') . $invoice->invoice_no
+                    ];
+                } catch (\App\Exceptions\MissingAccountMappingException $e) {
+                    $items[0]['credit'] += $taxAmount;
+                }
             }
         }
 
