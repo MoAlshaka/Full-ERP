@@ -19,6 +19,17 @@ Route::get('/clear-cache', function () {
     return 'Cache cleared';
 })->middleware('auth:admin');
 
+Route::get('/storage/{path}', function (string $path) {
+    $cleanPath = ltrim(str_replace(['..', '\\'], ['', '/'], $path), '/');
+    $disk = \Illuminate\Support\Facades\Storage::disk('public');
+
+    if (!$disk->exists($cleanPath)) {
+        abort(404);
+    }
+
+    return $disk->response($cleanPath);
+})->where('path', '.*');
+
 Route::group(
     [
         'prefix' => LaravelLocalization::setLocale(),

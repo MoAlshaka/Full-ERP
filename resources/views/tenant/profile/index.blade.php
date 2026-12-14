@@ -1,7 +1,6 @@
 @extends('tenant.layouts.master')
 
 @section('title', ___('My Profile'))
-@section('title', ___('My Profile'))
 
 @section('content')
 <div class="container-fluid animate-fade-in pt-3 px-0">
@@ -177,7 +176,9 @@
                     }
 
                     if (placeholder) {
+                        placeholder.classList.remove('d-flex');
                         placeholder.classList.add('d-none');
+                        placeholder.style.display = 'none';
                     }
                 }
             }
