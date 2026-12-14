@@ -38,8 +38,12 @@ class StatementController extends Controller implements HasMiddleware
         if ($customerId) {
             $customer = Customer::findOrFail($customerId);
 
-            // Opening Balance = sum of all transactions BEFORE fromDate
+            // Opening Balance = sum of all transactions BEFORE fromDate (invoices - returns - receipts + payments)
             $prevInvoices = SalesInvoice::where('customer_id', $customerId)
+                ->where('status', 'completed')
+                ->where('date', '<', $fromDate)
+                ->get();
+            $prevReturns = \App\Models\SalesReturn::where('customer_id', $customerId)
                 ->where('status', 'completed')
                 ->where('date', '<', $fromDate)
                 ->get();
@@ -48,6 +52,7 @@ class StatementController extends Controller implements HasMiddleware
                 ->get();
 
             $openingBalance = $prevInvoices->sum('total_amount')
+                - $prevReturns->sum('total_amount')
                 - $prevPayments->where('type', 'receipt')->sum('amount')
                 + $prevPayments->where('type', 'payment')->sum('amount');
 
@@ -67,6 +72,21 @@ class StatementController extends Controller implements HasMiddleware
                     'id'          => $inv->id,
                 ]);
 
+            $returns = \App\Models\SalesReturn::where('customer_id', $customerId)
+                ->where('status', 'completed')
+                ->whereBetween('date', [$fromDate, $toDate])
+                ->orderBy('date')
+                ->get()
+                ->map(fn($ret) => [
+                    'date'        => $ret->date,
+                    'type'        => 'return',
+                    'reference'   => $ret->credit_note_no ?: $ret->return_no,
+                    'description' => ___('Sales Return'),
+                    'debit'       => 0,
+                    'credit'      => $ret->total_amount,
+                    'id'          => $ret->id,
+                ]);
+
             $payments = Voucher::where('customer_id', $customerId)
                 ->whereBetween('date', [$fromDate, $toDate])
                 ->orderBy('date')
@@ -81,7 +101,7 @@ class StatementController extends Controller implements HasMiddleware
                     'id'          => null,
                 ]);
 
-            $transactions = $invoices->merge($payments)->sortBy('date')->values();
+            $transactions = $invoices->concat($returns)->concat($payments)->sortBy('date')->values();
 
             // Add running balance
             $runningBalance = $openingBalance;
@@ -120,8 +140,12 @@ class StatementController extends Controller implements HasMiddleware
         if ($supplierId) {
             $supplier = Supplier::findOrFail($supplierId);
 
-            // Opening Balance = completed purchase invoices - payments before fromDate
+            // Opening Balance = completed purchase invoices - returns - payments before fromDate
             $prevInvoices = PurchaseInvoice::where('supplier_id', $supplierId)
+                ->where('status', 'completed')
+                ->where('date', '<', $fromDate)
+                ->get();
+            $prevReturns = \App\Models\PurchaseReturn::where('supplier_id', $supplierId)
                 ->where('status', 'completed')
                 ->where('date', '<', $fromDate)
                 ->get();
@@ -130,6 +154,7 @@ class StatementController extends Controller implements HasMiddleware
                 ->get();
 
             $openingBalance = $prevInvoices->sum('total_amount')
+                - $prevReturns->sum('total_amount')
                 - $prevPayments->where('type', 'payment')->sum('amount')
                 + $prevPayments->where('type', 'receipt')->sum('amount');
 
@@ -149,6 +174,21 @@ class StatementController extends Controller implements HasMiddleware
                     'id'          => $inv->id,
                 ]);
 
+            $returns = \App\Models\PurchaseReturn::where('supplier_id', $supplierId)
+                ->where('status', 'completed')
+                ->whereBetween('date', [$fromDate, $toDate])
+                ->orderBy('date')
+                ->get()
+                ->map(fn($ret) => [
+                    'date'        => $ret->date,
+                    'type'        => 'return',
+                    'reference'   => $ret->return_no,
+                    'description' => ___('Purchase Return'),
+                    'debit'       => 0,
+                    'credit'      => $ret->total_amount,
+                    'id'          => $ret->id,
+                ]);
+
             $payments = Voucher::where('supplier_id', $supplierId)
                 ->whereBetween('date', [$fromDate, $toDate])
                 ->orderBy('date')
@@ -163,7 +203,7 @@ class StatementController extends Controller implements HasMiddleware
                     'id'          => null,
                 ]);
 
-            $transactions = $invoices->merge($payments)->sortBy('date')->values();
+            $transactions = $invoices->concat($returns)->concat($payments)->sortBy('date')->values();
 
             $runningBalance = $openingBalance;
             $transactions = $transactions->map(function ($t) use (&$runningBalance) {

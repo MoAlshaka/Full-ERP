@@ -26,8 +26,8 @@ class AccountingController extends Controller implements HasMiddleware
     public static function middleware(): array
     {
         return [
-            new Middleware('permission:view coa', only: ['coa']),
-            new Middleware('permission:manage accounting', only: ['storeAccount', 'updateAccount', 'toggleAccountStatus']),
+            new Middleware('permission:view coa', only: ['coa', 'mappingsIndex']),
+            new Middleware('permission:manage accounting', only: ['storeAccount', 'updateAccount', 'toggleAccountStatus', 'mappingsUpdate', 'mappingsInstallDefaults']),
             new Middleware('permission:view ledger', only: ['ledger']),
             new Middleware('permission:view reports', only: ['trialBalance', 'profitAndLoss', 'balanceSheet', 'cashFlowStatement']),
         ];
@@ -243,5 +243,73 @@ class AccountingController extends Controller implements HasMiddleware
         $cashFlow = $this->accountingService->getCashFlowStatement($fromDate, $toDate);
 
         return view('tenant.accounting.cash_flow', compact('cashFlow', 'fromDate', 'toDate'));
+    }
+
+    /**
+     * Display the Account Determination / Mappings screen.
+     */
+    public function mappingsIndex()
+    {
+        $tenantId = TenantContext::id();
+        $accounts = Account::where('is_group', false)->orderBy('code')->get();
+        $mappings = \App\Models\AccountMapping::with('account')
+            ->where('tenant_id', $tenantId)
+            ->whereNull('category_id')
+            ->whereNull('warehouse_id')
+            ->get()
+            ->keyBy('key');
+
+        $keys = array_keys(\App\Services\AccountResolver::DEFAULT_LEGACY_CODES);
+
+        return view('tenant.accounting.mappings', compact('accounts', 'mappings', 'keys'));
+    }
+
+    /**
+     * Save default account mappings for the current tenant.
+     */
+    public function mappingsUpdate(Request $request)
+    {
+        $tenantId = TenantContext::id();
+        $allowedKeys = array_keys(\App\Services\AccountResolver::DEFAULT_LEGACY_CODES);
+
+        $validated = $request->validate([
+            'mappings' => 'required|array',
+            'mappings.*' => ['nullable', new BelongsToTenant('accounts')],
+        ]);
+
+        foreach ($validated['mappings'] as $key => $accountId) {
+            if (!in_array($key, $allowedKeys, true) || empty($accountId)) {
+                continue;
+            }
+
+            $scopeHash = \App\Models\AccountMapping::makeScopeHash($key, null, null);
+            \App\Models\AccountMapping::withoutGlobalScopes()->updateOrCreate(
+                ['tenant_id' => $tenantId, 'scope_hash' => $scopeHash],
+                [
+                    'key' => $key,
+                    'category_id' => null,
+                    'warehouse_id' => null,
+                    'account_id' => (int) $accountId,
+                ]
+            );
+        }
+
+        app(\App\Services\AccountResolver::class)->clearCache($tenantId);
+
+        return redirect()->route('tenant.accounting.mappings.index')
+            ->with('success', ___('Account mappings updated successfully.'));
+    }
+
+    /**
+     * Install or restore default account mappings for the current tenant.
+     */
+    public function mappingsInstallDefaults()
+    {
+        $tenantId = TenantContext::id();
+        \Database\Seeders\StandardCOASeeder::seedForTenant($tenantId);
+        app(\App\Services\AccountResolver::class)->installDefaultsForTenant($tenantId);
+
+        return redirect()->route('tenant.accounting.mappings.index')
+            ->with('success', ___('Default account mappings installed successfully.'));
     }
 }

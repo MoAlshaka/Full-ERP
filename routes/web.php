@@ -131,6 +131,9 @@ Route::group(
                 // Accounting
                 Route::group(['prefix' => 'accounting', 'as' => 'accounting.'], function () {
                     Route::get('coa', [\App\Http\Controllers\Tenant\AccountingController::class, 'coa'])->name('coa');
+                    Route::get('mappings', [\App\Http\Controllers\Tenant\AccountingController::class, 'mappingsIndex'])->name('mappings.index');
+                    Route::post('mappings', [\App\Http\Controllers\Tenant\AccountingController::class, 'mappingsUpdate'])->name('mappings.update');
+                    Route::post('mappings/install-defaults', [\App\Http\Controllers\Tenant\AccountingController::class, 'mappingsInstallDefaults'])->name('mappings.install-defaults');
                     Route::get('ledger', [\App\Http\Controllers\Tenant\AccountingController::class, 'ledger'])->name('ledger');
                     Route::get('trial-balance', [\App\Http\Controllers\Tenant\AccountingController::class, 'trialBalance'])->name('trial-balance');
                     Route::get('profit-loss', [\App\Http\Controllers\Tenant\AccountingController::class, 'profitAndLoss'])->name('profit-loss');

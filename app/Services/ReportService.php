@@ -248,7 +248,7 @@ class ReportService
                 ->where('date', '<=', $asOfDate);
         }])->get();
 
-        $aging = $customers->map(function ($customer) use ($asOf) {
+        $aging = $customers->map(function ($customer) use ($asOf, $asOfDate) {
             $buckets = ['current' => 0, 'days_1_30' => 0, 'days_31_60' => 0, 'days_61_90' => 0, 'over_90' => 0];
             $total = 0;
 
@@ -268,6 +268,40 @@ class ReportService
                     default => 'over_90',
                 };
                 $buckets[$bucket] += $outstanding;
+            }
+
+            // Net any completed sales returns that were not yet allocated via invoice_allocations
+            $returns = \App\Models\SalesReturn::where('customer_id', $customer->id)
+                ->where('status', 'completed')
+                ->where('date', '<=', $asOfDate)
+                ->get(['id', 'total_amount']);
+
+            if ($returns->isNotEmpty()) {
+                $allocatedByReturn = \App\Models\InvoiceAllocation::where('settlement_type', 'credit_note')
+                    ->whereIn('settlement_id', $returns->pluck('id')->all())
+                    ->selectRaw('settlement_id, COALESCE(SUM(amount), 0) as allocated')
+                    ->groupBy('settlement_id')
+                    ->pluck('allocated', 'settlement_id');
+
+                $unallocatedCredit = 0.0;
+                foreach ($returns as $ret) {
+                    $alloc = (float) ($allocatedByReturn[$ret->id] ?? 0);
+                    $rem = max(0.0, (float) $ret->total_amount - $alloc);
+                    $unallocatedCredit += $rem;
+                }
+
+                if ($unallocatedCredit > 0.0001) {
+                    // Apply unallocated credit FIFO starting from oldest bucket
+                    foreach (['over_90', 'days_61_90', 'days_31_60', 'days_1_30', 'current'] as $bKey) {
+                        if ($unallocatedCredit <= 0.0001) {
+                            break;
+                        }
+                        $deduct = min($buckets[$bKey], $unallocatedCredit);
+                        $buckets[$bKey] = round($buckets[$bKey] - $deduct, 3);
+                        $total = round($total - $deduct, 3);
+                        $unallocatedCredit = round($unallocatedCredit - $deduct, 3);
+                    }
+                }
             }
 
             return array_merge($buckets, [

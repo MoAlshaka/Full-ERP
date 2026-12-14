@@ -29,7 +29,7 @@ class StockAdjustmentController extends Controller implements HasMiddleware
     public function index()
     {
         $adjustments = InventoryMovement::with(['product', 'warehouse', 'user'])
-            ->where('type', 'adjustment')
+            ->whereIn('type', ['adjustment', 'opening', 'damage', 'lost'])
             ->latest()
             ->paginate(15);
 

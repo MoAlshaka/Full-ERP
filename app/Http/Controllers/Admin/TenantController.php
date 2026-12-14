@@ -107,9 +107,11 @@ class TenantController extends Controller
                 // 6. Assign Role
                 $user->assignRole($role);
 
-                // 7. Seed Standard Chart of Accounts & default account mappings for this tenant
+                // 7. Seed Standard Chart of Accounts, default account mappings, and default settings (SAR / 15% VAT)
                 StandardCOASeeder::seedForTenant($tenant->id);
                 app(\App\Services\AccountResolver::class)->installDefaultsForTenant((int) $tenant->id);
+                \App\Models\TenantSetting::set('currency', 'SAR', (int) $tenant->id);
+                \App\Models\TenantSetting::set('tax_rate', '15', (int) $tenant->id);
 
                 return response()->json([
                     'status' => 200,

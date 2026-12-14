@@ -246,11 +246,15 @@ class InventoryService
                 }
             }
 
+            $movementType = in_array($data['movement_type'] ?? 'adjustment', ['adjustment', 'opening', 'damage', 'lost'], true)
+                ? ($data['movement_type'] ?? 'adjustment')
+                : 'adjustment';
+
             $movement = $this->adjustStock(
                 $data['product_id'],
                 $data['warehouse_id'],
                 $qty,
-                'adjustment',
+                $movementType,
                 $data['notes'] ?? null,
                 null,
                 $data['unit_id'] ?? null

@@ -518,6 +518,56 @@ class AccountingService
         $beginningCash = $this->getBeginningCashBalance($cashAccountIds, $fromDate, $tenantId);
         $endingCash = $beginningCash + $netCashFlow;
 
+        // Indirect Method Operating Cash Flow Reconciliation (Net Income -> Working Capital -> Operating Cash)
+        $pl = $this->getProfitAndLoss($fromDate, $toDate);
+        $netIncome = (float) ($pl['net_income'] ?? 0);
+
+        $workingCapitalAccounts = Account::where('tenant_id', $tenantId)
+            ->where('is_group', false)
+            ->where(function ($q) {
+                $q->where(function ($a) {
+                    $a->where('type', 'asset')
+                        ->where('code', 'like', '11%')
+                        ->whereNotIn('code', ['1101', '1102']);
+                })->orWhere(function ($l) {
+                    $l->where('type', 'liability')
+                        ->where('code', 'like', '21%');
+                })->orWhere('code', '1201');
+            })
+            ->orderBy('code')
+            ->get();
+
+        $indirectAdjustments = [];
+        $indirectAdjustmentsTotal = 0.0;
+
+        foreach ($workingCapitalAccounts as $acc) {
+            $sums = JournalItem::where('account_id', $acc->id)
+                ->whereHas('journalEntry', function ($q) use ($tenantId, $fromDate, $toDate) {
+                    $q->where('tenant_id', $tenantId)
+                        ->whereBetween('date', [$fromDate, $toDate]);
+                })
+                ->selectRaw('COALESCE(SUM(debit), 0) as d, COALESCE(SUM(credit), 0) as c')
+                ->first();
+
+            $debit = (float) ($sums->d ?? 0);
+            $credit = (float) ($sums->c ?? 0);
+
+            // Non-cash asset increase (debit > credit) reduces cash; liability/accum-depr increase (credit > debit) increases cash
+            $cashImpact = round($credit - $debit, 3);
+            if (abs($cashImpact) < 0.001) {
+                continue;
+            }
+
+            $indirectAdjustments[] = [
+                'code' => $acc->code,
+                'name' => $acc->name,
+                'amount' => $cashImpact,
+            ];
+            $indirectAdjustmentsTotal += $cashImpact;
+        }
+
+        $indirectOperatingCash = round($netIncome + $indirectAdjustmentsTotal, 3);
+
         return [
             'from_date' => $fromDate,
             'to_date' => $toDate,
@@ -529,7 +579,13 @@ class AccountingService
             'total_financing' => $totalFinancing,
             'net_cash_flow' => $netCashFlow,
             'beginning_cash' => $beginningCash,
-            'ending_cash' => $endingCash
+            'ending_cash' => $endingCash,
+            'indirect' => [
+                'net_income' => $netIncome,
+                'adjustments' => $indirectAdjustments,
+                'total_adjustments' => round($indirectAdjustmentsTotal, 3),
+                'reconciled_operating' => $indirectOperatingCash,
+            ],
         ];
     }
 

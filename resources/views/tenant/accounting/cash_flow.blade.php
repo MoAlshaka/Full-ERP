@@ -130,6 +130,46 @@
                 </div>
             </div>
         </div>
+
+        @if(!empty($cashFlow['indirect']))
+        <!-- Indirect Method Reconciliation (Net Income to Operating Cash Flow) -->
+        <div class="card card-modern mt-4">
+            <div class="card-header bg-white">
+                <h5 class="card-title font-weight-bold mb-0">{{ ___('Indirect Method Reconciliation (Net Income to Operating Cash)') }}</h5>
+            </div>
+            <div class="card-body">
+                <div class="table-responsive">
+                    <table class="table table-borderless mb-0">
+                        <tbody>
+                            <tr class="font-weight-bold bg-light-soft">
+                                <td>{{ ___('Net Income for Period') }}</td>
+                                <td class="text-right {{ $cashFlow['indirect']['net_income'] >= 0 ? 'text-success' : 'text-danger' }}">
+                                    {{ $cashFlow['indirect']['net_income'] >= 0 ? '' : '(' }}{{ number_format(abs($cashFlow['indirect']['net_income']), 2) }}{{ $cashFlow['indirect']['net_income'] < 0 ? ')' : '' }}
+                                </td>
+                            </tr>
+                            <tr><td colspan="2" class="text-muted small pt-3">{{ ___('Adjustments for Working Capital & Non-Cash Changes') }}</td></tr>
+                            @forelse($cashFlow['indirect']['adjustments'] as $adj)
+                                <tr>
+                                    <td class="pl-4">{{ $adj['name'] }} <small class="text-muted">({{ $adj['code'] }})</small></td>
+                                    <td class="text-right {{ $adj['amount'] >= 0 ? 'text-success' : 'text-danger' }}">
+                                        {{ $adj['amount'] >= 0 ? '' : '(' }}{{ number_format(abs($adj['amount']), 2) }}{{ $adj['amount'] < 0 ? ')' : '' }}
+                                    </td>
+                                </tr>
+                            @empty
+                                <tr><td colspan="2" class="pl-4 text-muted">{{ ___('No working capital changes in this period.') }}</td></tr>
+                            @endforelse
+                            <tr class="font-weight-bold bg-light">
+                                <td>{{ ___('Reconciled Net Cash from Operating Activities') }}</td>
+                                <td class="text-right {{ $cashFlow['indirect']['reconciled_operating'] >= 0 ? 'text-success' : 'text-danger' }}">
+                                    {{ $cashFlow['indirect']['reconciled_operating'] >= 0 ? '' : '(' }}{{ number_format(abs($cashFlow['indirect']['reconciled_operating']), 2) }}{{ $cashFlow['indirect']['reconciled_operating'] < 0 ? ')' : '' }}
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        @endif
     </div>
 </div>
 

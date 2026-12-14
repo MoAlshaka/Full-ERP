@@ -644,9 +644,40 @@ class SalesService
                     }
                 }
             } elseif ($lockedReturn->customer_id) {
-                $customer = Customer::find($lockedReturn->customer_id);
-                if ($customer) {
-                    $customer->decrement('current_balance', $lockedReturn->total_amount);
+                // FIFO-allocate credit note against the customer's open completed sales invoices
+                $remainingReturn = (float) $lockedReturn->total_amount;
+                $allocatedTotal = 0.0;
+
+                $openInvoices = SalesInvoice::withoutGlobalScopes()
+                    ->where('tenant_id', $lockedReturn->tenant_id)
+                    ->where('customer_id', $lockedReturn->customer_id)
+                    ->where('status', 'completed')
+                    ->where('due_amount', '>', 0)
+                    ->orderBy('date')
+                    ->orderBy('id')
+                    ->lockForUpdate()
+                    ->get();
+
+                foreach ($openInvoices as $openInv) {
+                    if ($remainingReturn <= 0.0001) {
+                        break;
+                    }
+                    $openAmt = $settlement->openAmount($openInv);
+                    if ($openAmt <= 0.0001) {
+                        continue;
+                    }
+                    $toApply = min($remainingReturn, $openAmt);
+                    $settlement->allocate($openInv, 'credit_note', (int) $lockedReturn->id, $toApply, $returnDate);
+                    $allocatedTotal += $toApply;
+                    $remainingReturn = round($remainingReturn - $toApply, 3);
+                }
+
+                // If any unallocated remainder exists beyond open invoices, keep customer balance reduced
+                if ($remainingReturn > 0.0001) {
+                    $customer = Customer::find($lockedReturn->customer_id);
+                    if ($customer) {
+                        $customer->decrement('current_balance', $remainingReturn);
+                    }
                 }
             }
 

@@ -1,7 +1,7 @@
 @extends('tenant.layouts.master')
 
-@section('title', ___('Manual Journal Entries'))
-@section('page_title', ___('Manual Journal Entries'))
+@section('title', ___('Journal Entries'))
+@section('page_title', ___('Journal Entries'))
 @section('breadcrumb')
     <li class="breadcrumb-item active">{{ ___('Journal Entries') }}</li>
 @endsection
@@ -23,13 +23,21 @@
             <div class="card-body">
                 <form action="" method="GET">
                     <div class="row align-items-end">
-                        <div class="col-md-3 form-group-modern">
+                        <div class="col-md-2 form-group-modern">
                             <label>{{ ___('From Date') }}</label>
                             <input type="date" name="from" class="form-control form-control-modern" value="{{ request('from') }}">
                         </div>
-                        <div class="col-md-3 form-group-modern">
+                        <div class="col-md-2 form-group-modern">
                             <label>{{ ___('To Date') }}</label>
                             <input type="date" name="to" class="form-control form-control-modern" value="{{ request('to') }}">
+                        </div>
+                        <div class="col-md-2 form-group-modern">
+                            <label>{{ ___('Type') }}</label>
+                            <select name="type" class="form-control form-control-modern">
+                                <option value="">{{ ___('All') }}</option>
+                                <option value="auto" {{ request('type') === 'auto' ? 'selected' : '' }}>{{ ___('Auto') }}</option>
+                                <option value="manual" {{ request('type') === 'manual' ? 'selected' : '' }}>{{ ___('Manual') }}</option>
+                            </select>
                         </div>
                         <div class="col-md-4 form-group-modern">
                             <label>{{ ___('Search (Ref / Description)') }}</label>
@@ -56,6 +64,7 @@
                             <tr>
                                 <th class="border-top-0">#</th>
                                 <th class="border-top-0">{{ ___('Date') }}</th>
+                                <th class="border-top-0">{{ ___('Type') }}</th>
                                 <th class="border-top-0">{{ ___('Reference') }}</th>
                                 <th class="border-top-0">{{ ___('Description') }}</th>
                                 <th class="border-top-0 text-right">{{ ___('Total Debit') }}</th>
@@ -68,17 +77,29 @@
                             <tr>
                                 <td class="font-weight-bold text-muted">{{ $entry->id }}</td>
                                 <td>{{ \Carbon\Carbon::parse($entry->date)->format('Y-m-d') }}</td>
-                                <td><span class="badge badge-soft-primary px-2">{{ $entry->reference_no ?: '-' }}</span></td>
+                                <td>
+                                    @if($entry->type === 'manual')
+                                        <span class="badge badge-info px-2">{{ ___('Manual') }}</span>
+                                    @else
+                                        <span class="badge badge-secondary px-2">{{ ___('Auto') }}</span>
+                                    @endif
+                                </td>
+                                <td>
+                                    <a href="{{ route('tenant.journal.show', $entry->id) }}" class="badge badge-soft-primary px-2">
+                                        {{ $entry->reference_no ?: ('JE-' . $entry->id) }}
+                                    </a>
+                                </td>
                                 <td>{{ \Illuminate\Support\Str::limit($entry->description, 50) }}</td>
                                 <td class="text-right font-weight-bold text-success">
                                     {{ number_format($entry->items->sum('debit'), 2) }}
                                 </td>
-                                <td class="text-muted small">{{ $entry->user?->name ?? '-' }}</td>
+                                <td class="text-muted small">{{ $entry->user?->name ?? ___('System') }}</td>
                                 <td class="text-right">
                                         <div class="btn-group">
                                             <a href="{{ route('tenant.journal.show', $entry->id) }}" class="btn btn-circle btn-circle-info mx-1" title="{{ ___('View') }}">
                                                 <i class="fas fa-eye"></i>
                                             </a>
+                                            @if($entry->type === 'manual')
                                             @can('manage accounting')
                                             <form action="{{ route('tenant.journal.destroy', $entry->id) }}" method="POST" style="display:inline;" onsubmit="return confirm('{{ ___('Are you sure? This cannot be undone!') }}');">
                                                 @csrf
@@ -88,12 +109,13 @@
                                                 </button>
                                             </form>
                                             @endcan
+                                            @endif
                                         </div>
                                 </td>
                             </tr>
                             @empty
                             <tr>
-                                <td colspan="7" class="text-center py-4 text-muted">{{ ___('No journal entries found.') }}</td>
+                                <td colspan="8" class="text-center py-4 text-muted">{{ ___('No journal entries found.') }}</td>
                             </tr>
                             @endforelse
                         </tbody>

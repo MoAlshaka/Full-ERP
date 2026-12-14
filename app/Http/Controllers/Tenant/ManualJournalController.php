@@ -34,8 +34,11 @@ class ManualJournalController extends Controller implements HasMiddleware
 
     public function index(Request $request)
     {
-        $query = JournalEntry::with(['items.account', 'user'])
-            ->where('type', 'manual');
+        $query = JournalEntry::with(['items.account', 'user']);
+
+        if ($request->filled('type') && in_array($request->type, ['manual', 'auto'], true)) {
+            $query->where('type', $request->type);
+        }
 
         if ($request->filled('from')) {
             $query->whereDate('date', '>=', $request->from);
@@ -50,7 +53,7 @@ class ManualJournalController extends Controller implements HasMiddleware
             });
         }
 
-        $entries = $query->latest('date')->paginate(15)->withQueryString();
+        $entries = $query->orderByDesc('date')->orderByDesc('id')->paginate(20)->withQueryString();
         return view('tenant.journal.index', compact('entries'));
     }
 

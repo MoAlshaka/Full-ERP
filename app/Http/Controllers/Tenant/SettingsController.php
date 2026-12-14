@@ -25,8 +25,8 @@ class SettingsController extends Controller implements HasMiddleware
             'company_email' => TenantSetting::get('company_email', Auth::user()->email),
             'company_phone' => TenantSetting::get('company_phone', ''),
             'company_address' => TenantSetting::get('company_address', ''),
-            'currency' => TenantSetting::get('currency', 'EGP'),
-            'tax_rate' => TenantSetting::get('tax_rate', '0'),
+            'currency' => TenantSetting::get('currency', 'SAR'),
+            'tax_rate' => TenantSetting::get('tax_rate', '15'),
             'fiscal_lock_date' => TenantSetting::get('fiscal_lock_date', ''),
         ];
 

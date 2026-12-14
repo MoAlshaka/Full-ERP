@@ -398,6 +398,13 @@
                                     <p>{{ ___('Chart of Accounts') }}</p>
                                 </a>
                             </li>
+                            <li class="nav-item">
+                                <a href="{{ route('tenant.accounting.mappings.index') }}"
+                                    class="nav-link {{ request()->routeIs('tenant.accounting.mappings.*') ? 'active' : '' }}">
+                                    <i class="fas fa-link nav-icon"></i>
+                                    <p>{{ ___('Account Mappings') }}</p>
+                                </a>
+                            </li>
                             @can('view expenses')
                             <li class="nav-item">
                                 <a href="{{ route('tenant.expense-categories.index') }}"

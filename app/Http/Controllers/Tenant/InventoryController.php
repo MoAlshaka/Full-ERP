@@ -59,18 +59,22 @@ class InventoryController extends Controller implements HasMiddleware
         $validated = $request->validate([
             'product_id' => ['required', new BelongsToTenant('products')],
             'warehouse_id' => ['required', new BelongsToTenant('warehouses')],
-            'quantity' => 'required|numeric', // Can be negative for subtraction
+            'quantity' => 'required|numeric|not_in:0', // Can be negative for subtraction
             'type' => 'required|string|in:adjustment,opening,damage,lost',
             'notes' => 'nullable|string'
         ]);
 
-        $this->inventoryService->adjustStock(
-            $validated['product_id'],
-            $validated['warehouse_id'],
-            $validated['quantity'],
-            $validated['type'],
-            $validated['notes']
-        );
+        $qty = (float) $validated['quantity'];
+        $adjustmentType = $qty < 0 ? 'subtract' : 'add';
+
+        $this->inventoryService->createAdjustment([
+            'product_id' => (int) $validated['product_id'],
+            'warehouse_id' => (int) $validated['warehouse_id'],
+            'adjustment_type' => $adjustmentType,
+            'quantity' => abs($qty),
+            'movement_type' => $validated['type'],
+            'notes' => $validated['notes'] ?? null,
+        ]);
 
         return response()->json(['message' => ___('Stock adjusted successfully.')]);
     }

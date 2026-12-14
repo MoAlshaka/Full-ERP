@@ -75,7 +75,11 @@
                                 <tr>
                                     <td>{{ $item->entry->date }}</td>
                                     <td>{{ $item->description ?? $item->entry->description }}</td>
-                                    <td><span class="badge badge-soft-secondary">{{ $item->entry->reference_no }}</span></td>
+                                    <td>
+                                        <a href="{{ route('tenant.journal.show', $item->journal_entry_id) }}" class="badge badge-soft-primary" title="{{ ___('View Journal Entry') }}">
+                                            {{ $item->entry->reference_no ?: ('JE-' . $item->journal_entry_id) }}
+                                        </a>
+                                    </td>
                                     <td class="text-right text-success">{{ $item->debit > 0 ? number_format($item->debit, 3) : '-' }}</td>
                                     <td class="text-right text-danger">{{ $item->credit > 0 ? number_format($item->credit, 3) : '-' }}</td>
                                     <td class="text-right font-weight-bold">{{ number_format($runningBalance, 3) }}</td>
