@@ -240,11 +240,17 @@ class InventoryService
 
         /** @var AccountingService $accounting */
         $accounting = app(AccountingService::class);
-        $inventoryAcc = $accounting->getAccountByCode('1104');
-        $adjustmentAcc = $accounting->getAccountByCode('5102')
-            ?? $accounting->getAccountByCode('5100');
+        /** @var AccountResolver $resolver */
+        $resolver = app(AccountResolver::class);
+        $tenantId = (int) $product->tenant_id;
 
-        if (!$inventoryAcc || !$adjustmentAcc) {
+        try {
+            $inventoryAcc = $resolver->inventory($product, null, $tenantId);
+            $adjustmentAcc = $resolver->inventoryAdjustment($product, null, $tenantId);
+        } catch (\App\Exceptions\MissingAccountMappingException $e) {
+            if (\App\Models\AccountMapping::withoutGlobalScopes()->where('tenant_id', $tenantId)->exists()) {
+                throw $e;
+            }
             return;
         }
 

@@ -173,8 +173,17 @@ class ManufacturingService
             return;
         }
 
-        $inventoryAcc = $this->accountingService->getAccountByCode('1104');
-        if (!$inventoryAcc) {
+        /** @var AccountResolver $resolver */
+        $resolver = app(AccountResolver::class);
+        $tenantId = (int) $order->tenant_id;
+        $warehouseId = $order->warehouse_id ? (int) $order->warehouse_id : null;
+
+        try {
+            $inventoryAcc = $resolver->inventory($order->product, $warehouseId, $tenantId);
+        } catch (\App\Exceptions\MissingAccountMappingException $e) {
+            if (\App\Models\AccountMapping::withoutGlobalScopes()->where('tenant_id', $tenantId)->exists()) {
+                throw $e;
+            }
             return;
         }
 
@@ -197,9 +206,12 @@ class ManufacturingService
         }
 
         if ($laborCost > 0) {
-            $laborCreditAcc = $this->accountingService->getAccountByCode('2103')
-                ?? $this->accountingService->getAccountByCode('1101');
-            if (!$laborCreditAcc) {
+            try {
+                $laborCreditAcc = $resolver->laborAbsorption($order->product, $warehouseId, $tenantId);
+            } catch (\App\Exceptions\MissingAccountMappingException $e) {
+                if (\App\Models\AccountMapping::withoutGlobalScopes()->where('tenant_id', $tenantId)->exists()) {
+                    throw $e;
+                }
                 return;
             }
 

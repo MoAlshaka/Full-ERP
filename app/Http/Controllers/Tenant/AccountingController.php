@@ -81,6 +81,7 @@ class AccountingController extends Controller implements HasMiddleware
         ]);
 
         cache()->forget("account_{$tenantId}_{$account->code}");
+        app(\App\Services\AccountResolver::class)->clearCache($tenantId);
 
         if ($request->ajax()) {
             return response()->json(['message' => ___('Account created successfully.'), 'data' => $account], 201);
@@ -111,6 +112,7 @@ class AccountingController extends Controller implements HasMiddleware
         ]);
 
         cache()->forget("account_{$tenantId}_{$account->code}");
+        app(\App\Services\AccountResolver::class)->clearCache($tenantId);
 
         if ($request->ajax()) {
             return response()->json(['message' => ___('Account updated successfully.'), 'data' => $account]);
@@ -126,6 +128,7 @@ class AccountingController extends Controller implements HasMiddleware
     {
         $account->update(['status' => !$account->status]);
         cache()->forget("account_{$account->tenant_id}_{$account->code}");
+        app(\App\Services\AccountResolver::class)->clearCache((int) $account->tenant_id);
 
         return response()->json(['message' => ___('Account status updated.'), 'status' => $account->status]);
     }

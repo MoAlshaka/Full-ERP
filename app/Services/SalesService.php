@@ -337,37 +337,68 @@ class SalesService
      */
     protected function recordSalesAccountingEntry(SalesInvoice $invoice)
     {
+        $invoice->loadMissing('items.product');
+        /** @var AccountResolver $resolver */
+        $resolver = app(AccountResolver::class);
+        $tenantId = (int) $invoice->tenant_id;
+        $warehouseId = $invoice->warehouse_id ? (int) $invoice->warehouse_id : null;
+
         $items = [];
         $totalCost = $invoice->items->sum(fn($i) => $i->cost_price * $i->quantity);
         $taxAmount = (float) $invoice->tax_amount;
         $netRevenue = (float) $invoice->total_amount - $taxAmount;
 
         // --- 1. Revenue & Payment Part ---
-        
-        // Credit: Sales Revenue (4100) — net of VAT
-        $revenueAcc = $this->accountingService->getAccountByCode('4100');
-        $items[] = [
-            'account_id' => $revenueAcc->id,
-            'debit' => 0,
-            'credit' => $netRevenue,
-            'description' => ___('Sales Revenue from Invoice #') . $invoice->invoice_no
-        ];
 
-        // Credit: VAT Payable (2102)
+        // Resolve revenue account(s) per line item (supports category/warehouse overrides)
+        $revenueByAccount = [];
+        $grossSubtotal = (float) $invoice->items->sum('subtotal');
+
+        if ($invoice->items->isEmpty()) {
+            $revAcc = $resolver->revenue(null, $warehouseId, $tenantId);
+            $revenueByAccount[$revAcc->id] = $netRevenue;
+        } else {
+            foreach ($invoice->items as $line) {
+                $revAcc = $resolver->revenue($line->product, $warehouseId, $tenantId);
+                $share = $grossSubtotal > 0
+                    ? $netRevenue * ((float) $line->subtotal / $grossSubtotal)
+                    : ($netRevenue / max(1, $invoice->items->count()));
+                $revenueByAccount[$revAcc->id] = ($revenueByAccount[$revAcc->id] ?? 0.0) + $share;
+            }
+        }
+
+        // Normalize rounding remainder onto the first revenue line so total revenue credits equal $netRevenue exactly
+        $firstRevKey = array_key_first($revenueByAccount);
+        $sumAllocatedRev = array_sum($revenueByAccount);
+        if ($firstRevKey !== null && abs($netRevenue - $sumAllocatedRev) > 0.00001) {
+            $revenueByAccount[$firstRevKey] += ($netRevenue - $sumAllocatedRev);
+        }
+
+        foreach ($revenueByAccount as $accountId => $creditAmount) {
+            $items[] = [
+                'account_id' => $accountId,
+                'debit' => 0,
+                'credit' => $creditAmount,
+                'description' => ___('Sales Revenue from Invoice #') . $invoice->invoice_no
+            ];
+        }
+
+        // Credit: VAT Payable (vat_output)
         if ($taxAmount > 0) {
             \Database\Seeders\StandardCOASeeder::ensureVatAccountsForTenant($invoice->tenant_id);
             cache()->forget("account_{$invoice->tenant_id}_2102");
-            $vatPayable = $this->accountingService->getAccountByCode('2102');
-            if ($vatPayable) {
+            $resolver->clearCache($tenantId);
+            try {
+                $vatPayable = $resolver->vatOutput(null, $warehouseId, $tenantId);
                 $items[] = [
                     'account_id' => $vatPayable->id,
                     'debit' => 0,
                     'credit' => $taxAmount,
                     'description' => ___('VAT on Sale #') . $invoice->invoice_no
                 ];
-            } else {
-                // Fallback for tenants without VAT account yet
-                $items[0]['credit'] = $invoice->total_amount;
+            } catch (\App\Exceptions\MissingAccountMappingException $e) {
+                // Fallback for legacy tenants without VAT account yet
+                $items[0]['credit'] += $taxAmount;
             }
         }
 
@@ -375,11 +406,11 @@ class SalesService
         $effectivePaid = min(max(0, (float) $invoice->paid_amount), (float) $invoice->total_amount);
         $effectiveDue = max(0, (float) $invoice->total_amount - $effectivePaid);
 
-        // Debit portion: Bank (1102) or Cash (1101) if paid
+        // Debit portion: Bank or Cash if paid
         if ($effectivePaid > 0) {
-            $paymentAccountCode = $invoice->payment_method === 'bank' ? '1102' : '1101';
-            $cashAcc = $this->accountingService->getAccountByCode($paymentAccountCode)
-                ?? $this->accountingService->getAccountByCode('1101');
+            $cashAcc = $invoice->payment_method === 'bank'
+                ? $resolver->bank(null, $warehouseId, $tenantId)
+                : $resolver->cash(null, $warehouseId, $tenantId);
             $items[] = [
                 'account_id' => $cashAcc->id,
                 'debit' => $effectivePaid,
@@ -388,9 +419,9 @@ class SalesService
             ];
         }
 
-        // Debit portion: Accounts Receivable (1103) if due
+        // Debit portion: Accounts Receivable (ar) if due
         if ($effectiveDue > 0) {
-            $arAcc = $this->accountingService->getAccountByCode('1103');
+            $arAcc = $resolver->ar(null, $warehouseId, $tenantId);
             $items[] = [
                 'account_id' => $arAcc->id,
                 'debit' => $effectiveDue,
@@ -412,22 +443,37 @@ class SalesService
             return;
         }
 
-        $cogsItems = [];
-        $cogsAcc = $this->accountingService->getAccountByCode('5100');
-        $cogsItems[] = [
-            'account_id' => $cogsAcc->id,
-            'debit' => $totalCost,
-            'credit' => 0,
-            'description' => ___('Cost of Goods Sold for Sale #') . $invoice->invoice_no
-        ];
+        $cogsByAccount = [];
+        $invByAccount = [];
+        foreach ($invoice->items as $line) {
+            $lineCost = (float) $line->cost_price * (float) $line->quantity;
+            if ($lineCost <= 0) {
+                continue;
+            }
+            $cogsAcc = $resolver->cogs($line->product, $warehouseId, $tenantId);
+            $invAcc = $resolver->inventory($line->product, $warehouseId, $tenantId);
+            $cogsByAccount[$cogsAcc->id] = ($cogsByAccount[$cogsAcc->id] ?? 0.0) + $lineCost;
+            $invByAccount[$invAcc->id] = ($invByAccount[$invAcc->id] ?? 0.0) + $lineCost;
+        }
 
-        $invAcc = $this->accountingService->getAccountByCode('1104');
-        $cogsItems[] = [
-            'account_id' => $invAcc->id,
-            'debit' => 0,
-            'credit' => $totalCost,
-            'description' => ___('Inventory reduction for Sale #') . $invoice->invoice_no
-        ];
+        $cogsItems = [];
+        foreach ($cogsByAccount as $accountId => $amount) {
+            $cogsItems[] = [
+                'account_id' => $accountId,
+                'debit' => $amount,
+                'credit' => 0,
+                'description' => ___('Cost of Goods Sold for Sale #') . $invoice->invoice_no
+            ];
+        }
+
+        foreach ($invByAccount as $accountId => $amount) {
+            $cogsItems[] = [
+                'account_id' => $accountId,
+                'debit' => 0,
+                'credit' => $amount,
+                'description' => ___('Inventory reduction for Sale #') . $invoice->invoice_no
+            ];
+        }
 
         $this->accountingService->createEntry(
             $invoice->date,
@@ -484,15 +530,20 @@ class SalesService
 
     protected function recordReturnAccountingEntry(\App\Models\SalesReturn $return)
     {
-        $return->loadMissing(['items', 'originalInvoice.items']);
+        $return->loadMissing(['items.product', 'originalInvoice.items']);
+        /** @var AccountResolver $resolver */
+        $resolver = app(AccountResolver::class);
+        $tenantId = (int) $return->tenant_id;
+        $warehouseId = $return->warehouse_id ? (int) $return->warehouse_id : null;
+        $firstProduct = $return->items->first()?->product;
 
         $netRevenue = (float) $return->total_amount - (float) $return->tax_amount;
         $taxAmount = (float) $return->tax_amount;
 
         $items = [];
 
-        // Debit: Sales Revenue (4100) - reversing net revenue
-        $revAcc = $this->accountingService->getAccountByCode('4100');
+        // Debit: Sales Revenue (revenue) - reversing net revenue
+        $revAcc = $resolver->revenue($firstProduct, $warehouseId, $tenantId);
         $items[] = [
             'account_id' => $revAcc->id,
             'debit' => $netRevenue > 0 ? $netRevenue : $return->total_amount,
@@ -501,22 +552,21 @@ class SalesService
         ];
 
         if ($taxAmount > 0) {
-            $vatPayable = $this->accountingService->getAccountByCode('2102');
-            if ($vatPayable) {
+            try {
+                $vatPayable = $resolver->vatOutput(null, $warehouseId, $tenantId);
                 $items[] = [
                     'account_id' => $vatPayable->id,
                     'debit' => $taxAmount,
                     'credit' => 0,
                     'description' => ___('Reverse VAT for Return #') . $return->return_no
                 ];
-            } else {
-                // Fallback: fold tax into revenue debit already posted as total
+            } catch (\App\Exceptions\MissingAccountMappingException $e) {
                 $items[0]['debit'] = $return->total_amount;
             }
         }
 
-        // Credit: AR (1103) - decreasing balance
-        $arAcc = $this->accountingService->getAccountByCode('1103');
+        // Credit: AR (ar) - decreasing balance
+        $arAcc = $resolver->ar(null, $warehouseId, $tenantId);
         $items[] = [
             'account_id' => $arAcc->id,
             'debit' => 0,
@@ -537,8 +587,8 @@ class SalesService
 
         if ($totalCost > 0) {
             $cogsItems = [];
-            $invAcc = $this->accountingService->getAccountByCode('1104');
-            $cogsAcc = $this->accountingService->getAccountByCode('5100');
+            $invAcc = $resolver->inventory($firstProduct, $warehouseId, $tenantId);
+            $cogsAcc = $resolver->cogs($firstProduct, $warehouseId, $tenantId);
 
             $cogsItems[] = [
                 'account_id' => $invAcc->id,

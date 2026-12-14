@@ -160,12 +160,16 @@ class VoucherService
         $items = [];
         $description = ($voucher->type == 'receipt' ? ___('Receipt Voucher #') : ___('Payment Voucher #')) . $voucher->voucher_no;
 
-        // Determine destination/source account for the entity
+        // Determine destination/source account for the entity via AccountResolver
+        /** @var AccountResolver $resolver */
+        $resolver = app(AccountResolver::class);
+        $tenantId = (int) $voucher->tenant_id;
+
         $targetAccountId = null;
         if ($voucher->customer_id) {
-            $targetAccountId = $this->accountingService->getAccountByCode('1103')->id; // AR
+            $targetAccountId = $resolver->ar(null, null, $tenantId)->id;
         } elseif ($voucher->supplier_id) {
-            $targetAccountId = $this->accountingService->getAccountByCode('2101')->id; // AP
+            $targetAccountId = $resolver->ap(null, null, $tenantId)->id;
         } else {
             $targetAccountId = $voucher->other_account_id;
         }

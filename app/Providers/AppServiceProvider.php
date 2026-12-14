@@ -32,6 +32,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->singleton(ExpenseService::class);
         $this->app->singleton(MoneyTransferService::class);
         $this->app->singleton(StockTransferService::class);
+        $this->app->singleton(\App\Services\AccountResolver::class);
     }
 
     /**

@@ -158,11 +158,18 @@ class PurchaseService
      */
     protected function recordAccountingEntry(PurchaseInvoice $invoice)
     {
+        $invoice->loadMissing('items.product');
+        /** @var AccountResolver $resolver */
+        $resolver = app(AccountResolver::class);
+        $tenantId = (int) $invoice->tenant_id;
+        $warehouseId = $invoice->warehouse_id ? (int) $invoice->warehouse_id : null;
+        $firstProduct = $invoice->items->first()?->product;
+
         $items = [];
         $taxAmount = (float) $invoice->tax_amount;
         $netInventory = (float) $invoice->total_amount - $taxAmount;
 
-        $inventoryAcc = $this->accountingService->getAccountByCode('1104');
+        $inventoryAcc = $resolver->inventory($firstProduct, $warehouseId, $tenantId);
         $items[] = [
             'account_id' => $inventoryAcc->id,
             'debit' => $netInventory,
@@ -173,15 +180,16 @@ class PurchaseService
         if ($taxAmount > 0) {
             \Database\Seeders\StandardCOASeeder::ensureVatAccountsForTenant($invoice->tenant_id);
             cache()->forget("account_{$invoice->tenant_id}_1105");
-            $vatRecoverable = $this->accountingService->getAccountByCode('1105');
-            if ($vatRecoverable) {
+            $resolver->clearCache($tenantId);
+            try {
+                $vatRecoverable = $resolver->vatInput(null, $warehouseId, $tenantId);
                 $items[] = [
                     'account_id' => $vatRecoverable->id,
                     'debit' => $taxAmount,
                     'credit' => 0,
                     'description' => ___('VAT on Purchase #') . $invoice->reference_no
                 ];
-            } else {
+            } catch (\App\Exceptions\MissingAccountMappingException $e) {
                 $items[0]['debit'] = $invoice->total_amount;
             }
         }
@@ -190,9 +198,9 @@ class PurchaseService
         $effectiveDue = max(0, (float) $invoice->total_amount - $effectivePaid);
 
         if ($effectivePaid > 0) {
-            $paymentAccountCode = $invoice->payment_method === 'bank' ? '1102' : '1101';
-            $cashAcc = $this->accountingService->getAccountByCode($paymentAccountCode)
-                ?? $this->accountingService->getAccountByCode('1101');
+            $cashAcc = $invoice->payment_method === 'bank'
+                ? $resolver->bank(null, $warehouseId, $tenantId)
+                : $resolver->cash(null, $warehouseId, $tenantId);
             $items[] = [
                 'account_id' => $cashAcc->id,
                 'debit' => 0,
@@ -202,7 +210,7 @@ class PurchaseService
         }
 
         if ($effectiveDue > 0) {
-            $payableAcc = $this->accountingService->getAccountByCode('2101');
+            $payableAcc = $resolver->ap(null, $warehouseId, $tenantId);
             $items[] = [
                 'account_id' => $payableAcc->id,
                 'debit' => 0,
@@ -433,11 +441,18 @@ class PurchaseService
      */
     protected function recordReturnAccountingEntry(\App\Models\PurchaseReturn $return)
     {
+        $return->loadMissing('items.product');
+        /** @var AccountResolver $resolver */
+        $resolver = app(AccountResolver::class);
+        $tenantId = (int) $return->tenant_id;
+        $warehouseId = $return->warehouse_id ? (int) $return->warehouse_id : null;
+        $firstProduct = $return->items->first()?->product;
+
         $items = [];
         $taxAmount = (float) $return->tax_amount;
         $netAmount = (float) $return->total_amount - $taxAmount;
 
-        $payableAcc = $this->accountingService->getAccountByCode('2101');
+        $payableAcc = $resolver->ap(null, $warehouseId, $tenantId);
         $items[] = [
             'account_id' => $payableAcc->id,
             'debit' => $return->total_amount,
@@ -445,7 +460,7 @@ class PurchaseService
             'description' => ___('Purchase Return #') . $return->return_no
         ];
 
-        $inventoryAcc = $this->accountingService->getAccountByCode('1104');
+        $inventoryAcc = $resolver->inventory($firstProduct, $warehouseId, $tenantId);
         $items[] = [
             'account_id' => $inventoryAcc->id,
             'debit' => 0,
@@ -454,15 +469,15 @@ class PurchaseService
         ];
 
         if ($taxAmount > 0) {
-            $vatRecoverable = $this->accountingService->getAccountByCode('1105');
-            if ($vatRecoverable) {
+            try {
+                $vatRecoverable = $resolver->vatInput(null, $warehouseId, $tenantId);
                 $items[] = [
                     'account_id' => $vatRecoverable->id,
                     'debit' => 0,
                     'credit' => $taxAmount,
                     'description' => ___('Reverse VAT on Purchase Return #') . $return->return_no
                 ];
-            } else {
+            } catch (\App\Exceptions\MissingAccountMappingException $e) {
                 $items[1]['credit'] = $return->total_amount;
             }
         }

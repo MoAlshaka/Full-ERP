@@ -75,20 +75,31 @@ class ExpenseService
             return;
         }
 
-        $expenseAcc = $this->accountingService->getAccountByCode('6300')
-            ?? $this->accountingService->getAccountByCode('6200')
-            ?? $this->accountingService->getAccountByCode('6100')
-            ?? Account::where('tenant_id', $expense->tenant_id)
+        /** @var AccountResolver $resolver */
+        $resolver = app(AccountResolver::class);
+        $tenantId = (int) $expense->tenant_id;
+
+        try {
+            $expenseAcc = $resolver->expenseDefault(null, null, $tenantId);
+            $isBank = strtolower((string) ($expense->payment_method ?? 'cash')) === 'bank';
+            $cashAcc = $isBank
+                ? $resolver->bank(null, null, $tenantId)
+                : $resolver->cash(null, null, $tenantId);
+        } catch (\App\Exceptions\MissingAccountMappingException $e) {
+            if (\App\Models\AccountMapping::withoutGlobalScopes()->where('tenant_id', $tenantId)->exists()) {
+                throw $e;
+            }
+            $expenseAcc = Account::where('tenant_id', $tenantId)
                 ->where('type', 'expense')
                 ->where('is_group', false)
                 ->first();
-
-        $paymentCode = strtolower((string) ($expense->payment_method ?? 'cash')) === 'bank' ? '1102' : '1101';
-        $cashAcc = $this->accountingService->getAccountByCode($paymentCode)
-            ?? $this->accountingService->getAccountByCode('1101');
-
-        if (!$expenseAcc || !$cashAcc) {
-            return;
+            if (!$expenseAcc) {
+                return;
+            }
+            $cashAcc = $this->accountingService->getAccountByCode('1101');
+            if (!$cashAcc) {
+                return;
+            }
         }
 
         $description = ___('Expense #') . $expense->reference_number . ($expense->title ? ' - ' . $expense->title : '');
