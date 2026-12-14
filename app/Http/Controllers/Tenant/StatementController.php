@@ -101,7 +101,10 @@ class StatementController extends Controller implements HasMiddleware
                     'id'          => null,
                 ]);
 
-            $transactions = $invoices->concat($returns)->concat($payments)->sortBy('date')->values();
+            $typeOrder = ['invoice' => 1, 'return' => 2, 'receipt' => 3, 'payment' => 4];
+            $transactions = $invoices->concat($returns)->concat($payments)
+                ->sortBy(fn ($t) => sprintf('%s-%d-%010d', substr((string) $t['date'], 0, 10), $typeOrder[$t['type']] ?? 9, (int) ($t['id'] ?? 0)))
+                ->values();
 
             // Add running balance
             $runningBalance = $openingBalance;
@@ -203,7 +206,10 @@ class StatementController extends Controller implements HasMiddleware
                     'id'          => null,
                 ]);
 
-            $transactions = $invoices->concat($returns)->concat($payments)->sortBy('date')->values();
+            $typeOrder = ['invoice' => 1, 'return' => 2, 'receipt' => 3, 'payment' => 4];
+            $transactions = $invoices->concat($returns)->concat($payments)
+                ->sortBy(fn ($t) => sprintf('%s-%d-%010d', substr((string) $t['date'], 0, 10), $typeOrder[$t['type']] ?? 9, (int) ($t['id'] ?? 0)))
+                ->values();
 
             $runningBalance = $openingBalance;
             $transactions = $transactions->map(function ($t) use (&$runningBalance) {

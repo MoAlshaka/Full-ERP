@@ -254,7 +254,7 @@ class AccountingController extends Controller implements HasMiddleware
         $accounts = Account::where('is_group', false)->orderBy('code')->get();
         $mappings = \App\Models\AccountMapping::with('account')
             ->where('tenant_id', $tenantId)
-            ->whereNull('category_id')
+            ->whereNull('product_category_id')
             ->whereNull('warehouse_id')
             ->get()
             ->keyBy('key');
@@ -287,7 +287,7 @@ class AccountingController extends Controller implements HasMiddleware
                 ['tenant_id' => $tenantId, 'scope_hash' => $scopeHash],
                 [
                     'key' => $key,
-                    'category_id' => null,
+                    'product_category_id' => null,
                     'warehouse_id' => null,
                     'account_id' => (int) $accountId,
                 ]

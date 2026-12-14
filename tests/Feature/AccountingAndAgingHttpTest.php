@@ -1,0 +1,149 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Account;
+use App\Models\Customer;
+use App\Models\Product;
+use App\Models\Tenant;
+use App\Models\User;
+use App\Models\Warehouse;
+use App\Services\InventoryService;
+use App\Services\SalesService;
+use Database\Seeders\StandardCOASeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
+use Tests\TestCase;
+
+class AccountingAndAgingHttpTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private Tenant $tenant;
+    private User $user;
+    private Warehouse $warehouse;
+    private Product $product;
+    private Customer $customer;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->withoutMiddleware([
+            \Mcamara\LaravelLocalization\Middleware\LocaleSessionRedirect::class,
+            \Mcamara\LaravelLocalization\Middleware\LaravelLocalizationRedirectFilter::class,
+        ]);
+
+        $this->tenant = Tenant::create([
+            'name' => 'HTTP Audit Tenant',
+            'domain' => 'http-audit.test',
+            'status' => 'active',
+            'subscription_starts_at' => now()->subDay(),
+            'subscription_ends_at' => now()->addYear(),
+        ]);
+
+        setPermissionsTeamId($this->tenant->id);
+        $role = Role::create(['name' => 'super-admin', 'tenant_id' => $this->tenant->id, 'guard_name' => 'web']);
+        foreach (['view coa', 'manage accounting', 'view reports', 'view inventory', 'adjust stock'] as $perm) {
+            $p = Permission::firstOrCreate(['name' => $perm, 'guard_name' => 'web']);
+            $role->givePermissionTo($p);
+        }
+
+        $this->user = User::factory()->create([
+            'tenant_id' => $this->tenant->id,
+            'is_owner' => true,
+        ]);
+        $this->user->assignRole($role);
+        $this->actingAs($this->user);
+
+        (new StandardCOASeeder())->seedForTenant($this->tenant->id);
+        $this->artisan('accounts:install-mappings', ['--tenant' => $this->tenant->id])->assertExitCode(0);
+
+        $this->warehouse = Warehouse::create([
+            'tenant_id' => $this->tenant->id,
+            'name' => 'WH 1',
+            'location' => 'Riyadh',
+            'is_active' => true,
+        ]);
+
+        $this->product = Product::create([
+            'tenant_id' => $this->tenant->id,
+            'name' => 'Item 1',
+            'sku' => 'HTTP-001',
+            'cost_price' => 100,
+            'sell_price' => 200,
+            'reorder_level' => 1,
+            'is_active' => true,
+        ]);
+
+        $this->customer = Customer::create([
+            'tenant_id' => $this->tenant->id,
+            'name' => 'Cust 1',
+            'email' => 'cust1@http-audit.test',
+            'phone' => '0500000001',
+        ]);
+    }
+
+    public function test_aging_receivable_page_returns_200_and_nets_unallocated_returns(): void
+    {
+        app(InventoryService::class)->adjustStock($this->product->id, $this->warehouse->id, 10, 'purchase', 'Init', null, null, 100.0);
+
+        $sales = app(SalesService::class);
+        $inv = $sales->createDraftInvoice([
+            'customer_id' => $this->customer->id,
+            'warehouse_id' => $this->warehouse->id,
+            'date' => '2026-06-01',
+            'payment_method' => 'credit',
+            'paid_amount' => 0,
+            'items' => [
+                ['product_id' => $this->product->id, 'quantity' => 5, 'unit_price' => 200],
+            ],
+        ], $this->tenant->id);
+        $sales->completeInvoice($inv);
+
+        $sales->createAndProcessReturn([
+            'customer_id' => $this->customer->id,
+            'warehouse_id' => $this->warehouse->id,
+            'date' => '2026-06-02',
+            'items' => [
+                ['product_id' => $this->product->id, 'quantity' => 1, 'unit_price' => 200],
+            ],
+        ], $this->tenant->id);
+
+        $response = $this->get(route('tenant.reports.aging-receivable'));
+        $response->assertStatus(200);
+        $response->assertSee('800.00');
+    }
+
+    public function test_account_mappings_page_returns_200_and_saves(): void
+    {
+        $response = $this->get(route('tenant.accounting.mappings.index'));
+        $response->assertStatus(200);
+        $response->assertSee('revenue');
+
+        $revAcc = Account::where('tenant_id', $this->tenant->id)->where('code', '4100')->firstOrFail();
+
+        $post = $this->post(route('tenant.accounting.mappings.update'), [
+            'mappings' => ['revenue' => $revAcc->id],
+        ]);
+        $post->assertRedirect();
+    }
+
+    public function test_inventory_adjust_insufficient_stock_returns_422_with_message(): void
+    {
+        app(InventoryService::class)->adjustStock($this->product->id, $this->warehouse->id, 2, 'purchase', 'Init', null, null, 100.0);
+
+        $response = $this->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])
+            ->postJson(route('tenant.inventory.adjust'), [
+                'product_id' => $this->product->id,
+                'warehouse_id' => $this->warehouse->id,
+                'quantity' => -5,
+                'type' => 'damage',
+                'notes' => 'Too much',
+            ]);
+
+        $response->assertStatus(422);
+        $response->assertJsonStructure(['message']);
+    }
+}

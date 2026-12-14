@@ -277,11 +277,11 @@ class ReportService
                 ->get(['id', 'total_amount']);
 
             if ($returns->isNotEmpty()) {
-                $allocatedByReturn = \App\Models\InvoiceAllocation::where('settlement_type', 'credit_note')
-                    ->whereIn('settlement_id', $returns->pluck('id')->all())
-                    ->selectRaw('settlement_id, COALESCE(SUM(amount), 0) as allocated')
-                    ->groupBy('settlement_id')
-                    ->pluck('allocated', 'settlement_id');
+                $allocatedByReturn = \App\Models\InvoiceAllocation::where('source_type', 'credit_note')
+                    ->whereIn('source_id', $returns->pluck('id')->all())
+                    ->selectRaw('source_id, COALESCE(SUM(amount), 0) as allocated')
+                    ->groupBy('source_id')
+                    ->pluck('allocated', 'source_id');
 
                 $unallocatedCredit = 0.0;
                 foreach ($returns as $ret) {

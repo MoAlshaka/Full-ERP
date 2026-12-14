@@ -67,14 +67,18 @@ class InventoryController extends Controller implements HasMiddleware
         $qty = (float) $validated['quantity'];
         $adjustmentType = $qty < 0 ? 'subtract' : 'add';
 
-        $this->inventoryService->createAdjustment([
-            'product_id' => (int) $validated['product_id'],
-            'warehouse_id' => (int) $validated['warehouse_id'],
-            'adjustment_type' => $adjustmentType,
-            'quantity' => abs($qty),
-            'movement_type' => $validated['type'],
-            'notes' => $validated['notes'] ?? null,
-        ]);
+        try {
+            $this->inventoryService->createAdjustment([
+                'product_id' => (int) $validated['product_id'],
+                'warehouse_id' => (int) $validated['warehouse_id'],
+                'adjustment_type' => $adjustmentType,
+                'quantity' => abs($qty),
+                'movement_type' => $validated['type'],
+                'notes' => $validated['notes'] ?? null,
+            ]);
+        } catch (\Throwable $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
 
         return response()->json(['message' => ___('Stock adjusted successfully.')]);
     }
