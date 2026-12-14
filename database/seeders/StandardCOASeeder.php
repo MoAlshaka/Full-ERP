@@ -26,6 +26,7 @@ class StandardCOASeeder extends Seeder
                     ['code' => '1104', 'name' => ['ar' => 'مخزون البضاعة', 'en' => 'Inventory'], 'type' => 'asset', 'is_group' => false],
                     ['code' => '1105', 'name' => ['ar' => 'ضريبة القيمة المضافة قابلة للاسترداد', 'en' => 'VAT Recoverable'], 'type' => 'asset', 'is_group' => false],
                     ['code' => '1106', 'name' => ['ar' => 'الإنتاج تحت التشغيل (WIP)', 'en' => 'Work In Progress'], 'type' => 'asset', 'is_group' => false],
+                    ['code' => '1107', 'name' => ['ar' => 'مخزون المواد الخام', 'en' => 'Raw Materials Inventory'], 'type' => 'asset', 'is_group' => false],
                 ]],
                 ['code' => '1200', 'name' => ['ar' => 'الأصول الثابتة', 'en' => 'Fixed Assets'], 'type' => 'asset', 'is_group' => true, 'children' => [
                     ['code' => '1201', 'name' => ['ar' => 'مجمع الإهلاك', 'en' => 'Accumulated Depreciation'], 'type' => 'asset', 'is_group' => false],

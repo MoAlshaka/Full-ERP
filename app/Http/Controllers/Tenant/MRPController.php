@@ -92,6 +92,7 @@ class MRPController extends Controller implements HasMiddleware
             'warehouse_id' => ['required', new BelongsToTenant('warehouses')],
             'quantity' => 'required|numeric|min:0.001',
             'labor_cost_per_unit' => 'required|numeric|min:0',
+            'production_date' => 'nullable|date',
         ]);
 
         $this->mrpService->createProductionOrder($validated, TenantContext::id());
@@ -99,10 +100,13 @@ class MRPController extends Controller implements HasMiddleware
         return redirect()->route('tenant.mrp.production.index')->with('success', ___('Production Order created.'));
     }
 
-    public function productionComplete(ProductionOrder $order)
+    public function productionComplete(Request $request, ProductionOrder $order)
     {
         try {
-            $this->mrpService->completeOrder($order);
+            $producedQty = $request->filled('produced_quantity') ? (float) $request->input('produced_quantity') : null;
+            $scrapQty = $request->filled('scrap_quantity') ? (float) $request->input('scrap_quantity') : 0.0;
+
+            $this->mrpService->completeOrder($order, $producedQty, $scrapQty);
 
             return redirect()->back()->with('success', ___('Production completed and stock updated.'));
         } catch (\Exception $e) {

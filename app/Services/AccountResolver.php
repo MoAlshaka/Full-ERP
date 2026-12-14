@@ -25,7 +25,10 @@ class AccountResolver
         'cogs' => ['5100'],
         'inventory_adjustment' => ['5102', '5100'],
         'expense_default' => ['6300', '6200', '6100'],
-        'labor_absorption' => ['2103', '1101'],
+        'labor_absorption' => ['2103'],
+        'inventory_wip' => ['1106'],
+        'inventory_raw' => ['1107', '1104'],
+        'inventory_finished' => ['1104'],
         'retained_earnings' => ['3900', '3200'],
     ];
 
@@ -251,6 +254,21 @@ class AccountResolver
     public function laborAbsorption(?Product $product = null, ?int $warehouseId = null, ?int $tenantId = null): Account
     {
         return $this->resolve('labor_absorption', $product, $warehouseId, $tenantId);
+    }
+
+    public function inventoryWip(?Product $product = null, ?int $warehouseId = null, ?int $tenantId = null): Account
+    {
+        return $this->resolve('inventory_wip', $product, $warehouseId, $tenantId);
+    }
+
+    public function inventoryRaw(?Product $product = null, ?int $warehouseId = null, ?int $tenantId = null): Account
+    {
+        return $this->resolve('inventory_raw', $product, $warehouseId, $tenantId);
+    }
+
+    public function inventoryFinished(?Product $product = null, ?int $warehouseId = null, ?int $tenantId = null): Account
+    {
+        return $this->resolve('inventory_finished', $product, $warehouseId, $tenantId);
     }
 
     public function retainedEarnings(?Product $product = null, ?int $warehouseId = null, ?int $tenantId = null): Account
