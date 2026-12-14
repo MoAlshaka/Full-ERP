@@ -189,44 +189,18 @@ class RecurringInvoiceService
             ->filter(fn (RecurringInvoice $invoice) => $invoice->shouldGenerateToday());
 
         $generated = [];
-        $previousUser = Auth::user();
 
         foreach ($dueInvoices as $recurringInvoice) {
-            $this->authenticateTenantContext($recurringInvoice->tenant_id);
+            $invoice = \App\Support\TenantContext::runFor((int) $recurringInvoice->tenant_id, function () use ($recurringInvoice) {
+                return $this->generateInvoice($recurringInvoice);
+            });
 
-            $invoice = $this->generateInvoice($recurringInvoice);
             if ($invoice) {
                 $generated[] = $invoice;
             }
         }
 
-        if ($previousUser) {
-            Auth::login($previousUser);
-            setPermissionsTeamId($previousUser->tenant_id);
-        } else {
-            Auth::logout();
-        }
-
         return $generated;
-    }
-
-    /**
-     * Authenticate as tenant owner for background invoice generation.
-     */
-    protected function authenticateTenantContext(int $tenantId): void
-    {
-        $user = User::where('tenant_id', $tenantId)
-            ->where('is_owner', true)
-            ->first();
-
-        if (!$user) {
-            $user = User::where('tenant_id', $tenantId)->first();
-        }
-
-        if ($user) {
-            Auth::login($user);
-            setPermissionsTeamId($tenantId);
-        }
     }
 
     /**

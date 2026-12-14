@@ -52,108 +52,140 @@ class ReportService
     }
 
     /**
-     * Get sales analysis line items for export.
+     * Get sales analysis line items for export (chunked to avoid full-table memory hydration).
      */
     public function getSalesAnalysis($fromDate, $toDate, $groupBy = 'date'): Collection
     {
-        $invoices = SalesInvoice::with(['customer', 'items.product.category', 'delegate'])
-            ->where('status', 'completed')
-            ->whereBetween('date', [$fromDate, $toDate])
-            ->get();
-
         $rows = collect();
 
-        foreach ($invoices as $invoice) {
-            foreach ($invoice->items as $item) {
-                $groupName = match ($groupBy) {
-                    'customer' => $invoice->customer?->name ?? ___('Walk-in Customer'),
-                    'delegate' => $invoice->delegate?->name ?? ___('Direct Sale'),
-                    'category' => $item->product?->category?->name ?? ___('Uncategorized'),
-                    default => $invoice->date,
-                };
+        SalesInvoice::with(['customer', 'items.product.category', 'delegate'])
+            ->where('status', 'completed')
+            ->whereBetween('date', [$fromDate, $toDate])
+            ->orderBy('id')
+            ->chunkById(500, function ($invoices) use ($groupBy, $rows) {
+                foreach ($invoices as $invoice) {
+                    foreach ($invoice->items as $item) {
+                        $groupName = match ($groupBy) {
+                            'customer' => $invoice->customer?->name ?? ___('Walk-in Customer'),
+                            'delegate' => $invoice->delegate?->name ?? ___('Direct Sale'),
+                            'category' => $item->product?->category?->name ?? ___('Uncategorized'),
+                            default => $invoice->date,
+                        };
 
-                $rows->push([
-                    'date' => $invoice->date,
-                    'invoice_no' => $invoice->invoice_no,
-                    'customer_name' => $invoice->customer?->name,
-                    'product_name' => $item->product?->name,
-                    'quantity' => $item->quantity,
-                    'unit_price' => $item->unit_price,
-                    'subtotal' => $item->subtotal,
-                    'group_name' => $groupName,
-                ]);
-            }
-        }
+                        $rows->push([
+                            'date' => $invoice->date,
+                            'invoice_no' => $invoice->invoice_no,
+                            'customer_name' => $invoice->customer?->name,
+                            'product_name' => $item->product?->name,
+                            'quantity' => $item->quantity,
+                            'unit_price' => $item->unit_price,
+                            'subtotal' => $item->subtotal,
+                            'group_name' => $groupName,
+                        ]);
+                    }
+                }
+            });
 
         return $rows;
     }
 
     /**
-     * Build aggregated sales analysis for the on-screen report.
+     * Build aggregated sales analysis for the on-screen report using SQL aggregation.
      */
     public function getSalesAnalysisSummary(string $fromDate, string $toDate, string $groupBy = 'date'): array
     {
-        $relations = ['customer', 'items.product.category'];
-        if ($groupBy === 'delegate') {
-            $relations[] = 'delegate';
-        }
+        $baseQuery = SalesInvoice::query()
+            ->where('sales_invoices.status', 'completed')
+            ->whereBetween('sales_invoices.date', [$fromDate, $toDate]);
 
-        $invoices = SalesInvoice::with($relations)
-            ->where('status', 'completed')
-            ->whereBetween('date', [$fromDate, $toDate])
-            ->get();
+        $totals = (clone $baseQuery)
+            ->selectRaw('COALESCE(SUM(sales_invoices.total_amount), 0) as total_sales, COALESCE(SUM(sales_invoices.tax_amount), 0) as total_tax')
+            ->first();
 
-        $totalSales = $invoices->sum('total_amount');
-        $totalTax = $invoices->sum('tax_amount');
+        $totalSales = (float) ($totals->total_sales ?? 0);
+        $totalTax = (float) ($totals->total_tax ?? 0);
         $totalNet = $totalSales - $totalTax;
 
         if ($groupBy === 'date') {
-            $reportData = $invoices->groupBy('date')->map(function ($group, $date) {
-                return [
-                    'label' => Carbon::parse($date)->format('d/m/Y'),
-                    'count' => $group->count(),
-                    'net' => $group->sum('total_amount') - $group->sum('tax_amount'),
-                    'tax' => $group->sum('tax_amount'),
-                    'total' => $group->sum('total_amount'),
-                ];
-            })->sortBy('label')->values();
+            $reportData = (clone $baseQuery)
+                ->selectRaw('sales_invoices.date as group_key, COUNT(*) as cnt, COALESCE(SUM(sales_invoices.total_amount), 0) as total, COALESCE(SUM(sales_invoices.tax_amount), 0) as tax')
+                ->groupBy('sales_invoices.date')
+                ->get()
+                ->map(function ($row) {
+                    $total = (float) $row->total;
+                    $tax = (float) $row->tax;
+
+                    return [
+                        'label' => Carbon::parse($row->group_key)->format('d/m/Y'),
+                        'count' => (int) $row->cnt,
+                        'net' => $total - $tax,
+                        'tax' => $tax,
+                        'total' => $total,
+                    ];
+                })
+                ->sortBy('label')
+                ->values();
         } elseif ($groupBy === 'customer') {
-            $reportData = $invoices->groupBy('customer_id')->map(function ($group) {
-                $customer = $group->first()->customer;
+            $reportData = (clone $baseQuery)
+                ->leftJoin('customers', 'customers.id', '=', 'sales_invoices.customer_id')
+                ->selectRaw('sales_invoices.customer_id, customers.name as customer_name, COUNT(*) as cnt, COALESCE(SUM(sales_invoices.total_amount), 0) as total, COALESCE(SUM(sales_invoices.tax_amount), 0) as tax')
+                ->groupBy('sales_invoices.customer_id', 'customers.name')
+                ->orderByDesc('total')
+                ->get()
+                ->map(function ($row) {
+                    $total = (float) $row->total;
+                    $tax = (float) $row->tax;
 
-                return [
-                    'label' => $customer ? $customer->name : ___('Walk-in Customer'),
-                    'count' => $group->count(),
-                    'net' => $group->sum('total_amount') - $group->sum('tax_amount'),
-                    'tax' => $group->sum('tax_amount'),
-                    'total' => $group->sum('total_amount'),
-                ];
-            })->sortByDesc('total')->values();
+                    return [
+                        'label' => $row->customer_name ?: ___('Walk-in Customer'),
+                        'count' => (int) $row->cnt,
+                        'net' => $total - $tax,
+                        'tax' => $tax,
+                        'total' => $total,
+                    ];
+                })
+                ->values();
         } elseif ($groupBy === 'delegate') {
-            $reportData = $invoices->groupBy('delegate_id')->map(function ($group) {
-                $delegate = $group->first()->delegate;
+            $reportData = (clone $baseQuery)
+                ->leftJoin('users', 'users.id', '=', 'sales_invoices.delegate_id')
+                ->selectRaw('sales_invoices.delegate_id, users.name as delegate_name, COUNT(*) as cnt, COALESCE(SUM(sales_invoices.total_amount), 0) as total, COALESCE(SUM(sales_invoices.tax_amount), 0) as tax')
+                ->groupBy('sales_invoices.delegate_id', 'users.name')
+                ->orderByDesc('total')
+                ->get()
+                ->map(function ($row) {
+                    $total = (float) $row->total;
+                    $tax = (float) $row->tax;
 
-                return [
-                    'label' => $delegate ? $delegate->name : ___('Direct Sale'),
-                    'count' => $group->count(),
-                    'net' => $group->sum('total_amount') - $group->sum('tax_amount'),
-                    'tax' => $group->sum('tax_amount'),
-                    'total' => $group->sum('total_amount'),
-                ];
-            })->sortByDesc('total')->values();
+                    return [
+                        'label' => $row->delegate_name ?: ___('Direct Sale'),
+                        'count' => (int) $row->cnt,
+                        'net' => $total - $tax,
+                        'tax' => $tax,
+                        'total' => $total,
+                    ];
+                })
+                ->values();
         } else {
-            $allItems = $invoices->flatMap->items;
-            $reportData = $allItems->groupBy(fn ($item) => $item->product?->category_id ?? 0)->map(function ($group) {
-                $category = $group->first()->product?->category;
+            $reportData = (clone $baseQuery)
+                ->join('sales_invoice_items', 'sales_invoice_items.sales_invoice_id', '=', 'sales_invoices.id')
+                ->leftJoin('products', 'products.id', '=', 'sales_invoice_items.product_id')
+                ->leftJoin('categories', 'categories.id', '=', 'products.category_id')
+                ->selectRaw('COALESCE(products.category_id, 0) as category_id, categories.name as category_name, COALESCE(SUM(sales_invoice_items.quantity), 0) as qty, COALESCE(SUM(sales_invoice_items.subtotal), 0) as subtotal')
+                ->groupBy('products.category_id', 'categories.name')
+                ->orderByDesc('subtotal')
+                ->get()
+                ->map(function ($row) {
+                    $subtotal = (float) $row->subtotal;
 
-                return [
-                    'label' => $category ? $category->name : ___('Uncategorized'),
-                    'count' => $group->sum('quantity'),
-                    'net' => $group->sum('subtotal'),
-                    'tax' => 0,
-                    'total' => $group->sum('subtotal'),
-                ];
-            })->sortByDesc('total')->values();
+                    return [
+                        'label' => $row->category_name ?: ___('Uncategorized'),
+                        'count' => (float) $row->qty,
+                        'net' => $subtotal,
+                        'tax' => 0,
+                        'total' => $subtotal,
+                    ];
+                })
+                ->values();
         }
 
         return compact('reportData', 'totalSales', 'totalTax', 'totalNet');

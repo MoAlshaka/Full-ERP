@@ -21,12 +21,14 @@ class TenantSetting extends Model
     }
 
     /**
-     * Helper to set a setting
+     * Helper to set a setting (requires an active tenant context; never writes tenant_id = 0).
      */
-    public static function set($key, $value)
+    public static function set($key, $value, ?int $tenantId = null)
     {
+        $resolvedTenantId = $tenantId ?? \App\Support\TenantContext::id();
+
         return self::updateOrCreate(
-            ['key' => $key, 'tenant_id' => auth()->user()->tenant_id ?? 0],
+            ['key' => $key, 'tenant_id' => $resolvedTenantId],
             ['value' => $value]
         );
     }

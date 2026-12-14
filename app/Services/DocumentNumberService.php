@@ -3,19 +3,86 @@
 namespace App\Services;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
 
 class DocumentNumberService
 {
     /**
-     * Generate the next sequential document number for a tenant.
-     * Uses row locking and numeric suffix extraction to avoid lexicographical
-     * overflow after 99999 and prevent custom non-numeric references from resetting sequences.
+     * Generate the next sequential document number for a tenant in O(1) time.
+     * Locks the single row in document_sequences, increments next_value, and formats.
      */
     public function next(int $tenantId, string $modelClass, string $column, string $prefix, int $padLength = 5): string
     {
-        /** @var Model $modelClass */
-        $query = $modelClass::query();
+        /** @var Model $instance */
+        $instance = new $modelClass();
+        $key = substr($instance->getTable() . ':' . $column, 0, 64);
 
+        $sequence = DB::transaction(function () use ($tenantId, $modelClass, $column, $key, $prefix) {
+            $row = DB::table('document_sequences')
+                ->where('tenant_id', $tenantId)
+                ->where('key', $key)
+                ->where('prefix', $prefix)
+                ->lockForUpdate()
+                ->first();
+
+            if ($row) {
+                $seq = (int) $row->next_value;
+                DB::table('document_sequences')
+                    ->where('id', $row->id)
+                    ->update([
+                        'next_value' => $seq + 1,
+                        'updated_at' => now(),
+                    ]);
+
+                return $seq;
+            }
+
+            // First-time lazy seed for this (tenant, key, prefix)
+            $initialMax = $this->seedMaxFromTable($tenantId, $modelClass, $column, $prefix);
+            $seq = $initialMax + 1;
+
+            try {
+                DB::table('document_sequences')->insert([
+                    'tenant_id' => $tenantId,
+                    'key' => $key,
+                    'prefix' => $prefix,
+                    'next_value' => $seq + 1,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+
+                return $seq;
+            } catch (QueryException $e) {
+                // Concurrent first-time insert won the race — lock and increment the existing row
+                $row = DB::table('document_sequences')
+                    ->where('tenant_id', $tenantId)
+                    ->where('key', $key)
+                    ->where('prefix', $prefix)
+                    ->lockForUpdate()
+                    ->first();
+
+                $seq = (int) $row->next_value;
+                DB::table('document_sequences')
+                    ->where('id', $row->id)
+                    ->update([
+                        'next_value' => $seq + 1,
+                        'updated_at' => now(),
+                    ]);
+
+                return $seq;
+            }
+        });
+
+        return $prefix . str_pad((string) $sequence, $padLength, '0', STR_PAD_LEFT);
+    }
+
+    /**
+     * One-time seed helper when a (tenant, key, prefix) row does not yet exist in document_sequences.
+     */
+    protected function seedMaxFromTable(int $tenantId, string $modelClass, string $column, string $prefix): int
+    {
+        $query = $modelClass::withoutGlobalScopes();
         if (method_exists($modelClass, 'bootSoftDeletes')) {
             $query->withTrashed();
         }
@@ -23,7 +90,6 @@ class DocumentNumberService
         $numbers = $query
             ->where('tenant_id', $tenantId)
             ->where($column, 'like', $prefix . '%')
-            ->lockForUpdate()
             ->pluck($column);
 
         $maxSequence = 0;
@@ -42,9 +108,7 @@ class DocumentNumberService
             }
         }
 
-        $sequence = $maxSequence + 1;
-
-        return $prefix . str_pad((string) $sequence, $padLength, '0', STR_PAD_LEFT);
+        return $maxSequence;
     }
 
     public function nextSalesInvoice(int $tenantId, string $prefix = 'SAL-'): string
