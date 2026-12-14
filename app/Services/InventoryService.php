@@ -163,6 +163,21 @@ class InventoryService
     }
 
     /**
+     * Lock the (product_id, warehouse_id) inventory row inside an active transaction
+     * and return its current quantity.
+     */
+    public function getLockedStock(int $productId, int $warehouseId): float
+    {
+        $row = Inventory::withoutGlobalScopes()
+            ->where('product_id', $productId)
+            ->where('warehouse_id', $warehouseId)
+            ->lockForUpdate()
+            ->first();
+
+        return (float) ($row?->quantity ?? 0);
+    }
+
+    /**
      * Get current balance of a product across all warehouses or a specific one.
      */
     public function getStock($productId, $warehouseId = null)
@@ -192,7 +207,7 @@ class InventoryService
     public function transferStock($productId, $fromWarehouseId, $toWarehouseId, $quantity, $notes = null, $referenceId = null)
     {
         DB::transaction(function () use ($productId, $fromWarehouseId, $toWarehouseId, $quantity, $notes, $referenceId) {
-            $available = $this->getStock($productId, $fromWarehouseId);
+            $available = $this->getLockedStock((int) $productId, (int) $fromWarehouseId);
             if ($available < $quantity) {
                 throw new \Exception(___('Insufficient stock in source warehouse. Available: ') . $available);
             }
@@ -221,7 +236,7 @@ class InventoryService
 
         DB::transaction(function () use ($data, $qty, $baseQty, $signedBaseQty, $date) {
             if ($qty < 0) {
-                $currentStock = $this->getStock($data['product_id'], $data['warehouse_id']);
+                $currentStock = $this->getLockedStock((int) $data['product_id'], (int) $data['warehouse_id']);
 
                 if ($currentStock < $baseQty) {
                     throw new \Exception(___('Insufficient stock for this adjustment. Available: ') . $currentStock);
@@ -271,7 +286,7 @@ class InventoryService
             $adjustments = 0;
 
             foreach ($auditRows as $item) {
-                $currentQty = $this->getStock($item['product_id'], $warehouseId);
+                $currentQty = $this->getLockedStock((int) $item['product_id'], $warehouseId);
                 $difference = $item['physical_qty'] - $currentQty;
 
                 if ($difference != 0) {

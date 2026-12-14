@@ -26,57 +26,63 @@ class PurchaseService
      */
     public function completeInvoice(PurchaseInvoice $invoice)
     {
-        if ($invoice->status === 'completed') {
-            return;
-        }
-
-        if ($invoice->status === 'voided') {
-            throw new \RuntimeException(___('Cannot complete a voided invoice.'));
-        }
-
-        $this->periodLockService->assertOpen($invoice->date);
-
         DB::transaction(function () use ($invoice) {
-            foreach ($invoice->items as $item) {
+            $lockedInvoice = PurchaseInvoice::with(['items', 'supplier'])
+                ->lockForUpdate()
+                ->findOrFail($invoice->id);
+
+            if ($lockedInvoice->status === 'completed') {
+                return;
+            }
+
+            if ($lockedInvoice->status === 'voided') {
+                throw new \RuntimeException(___('Cannot complete a voided invoice.'));
+            }
+
+            $this->periodLockService->assertOpen($lockedInvoice->date);
+
+            foreach ($lockedInvoice->items as $item) {
                 $costPerBaseUnit = $this->costPerBaseUnit($item);
 
                 $this->inventoryService->adjustStock(
                     $item->product_id,
-                    $invoice->warehouse_id,
+                    $lockedInvoice->warehouse_id,
                     $item->quantity,
                     'purchase',
-                    ___('Purchase Invoice #') . $invoice->reference_no,
-                    $invoice->id,
+                    ___('Purchase Invoice #') . $lockedInvoice->reference_no,
+                    $lockedInvoice->id,
                     $item->unit_id,
                     $costPerBaseUnit
                 );
             }
 
-            $this->recordAccountingEntry($invoice);
+            $this->recordAccountingEntry($lockedInvoice);
 
-            $initialPaid = min(max(0.0, (float) $invoice->paid_amount), (float) $invoice->total_amount);
-            $invoice->update(['status' => 'completed']);
+            $initialPaid = min(max(0.0, (float) $lockedInvoice->paid_amount), (float) $lockedInvoice->total_amount);
+            $lockedInvoice->update(['status' => 'completed']);
 
             /** @var SettlementService $settlement */
             $settlement = app(SettlementService::class);
-            $invoiceDate = $invoice->date instanceof \Carbon\CarbonInterface
-                ? $invoice->date->format('Y-m-d')
-                : (string) $invoice->date;
+            $invoiceDate = $lockedInvoice->date instanceof \Carbon\CarbonInterface
+                ? $lockedInvoice->date->format('Y-m-d')
+                : (string) $lockedInvoice->date;
 
             if ($initialPaid > 0.0001) {
-                $settlement->allocate($invoice, 'invoice_cash_payment', (int) $invoice->id, $initialPaid, $invoiceDate);
+                $settlement->allocate($lockedInvoice, 'invoice_cash_payment', (int) $lockedInvoice->id, $initialPaid, $invoiceDate);
             } else {
-                $settlement->recalculate($invoice);
+                $settlement->recalculate($lockedInvoice);
             }
 
             notifyTenant(
-                $invoice->tenant_id,
+                $lockedInvoice->tenant_id,
                 ___('New Purchase Invoice'),
-                ___('Purchase from ') . $invoice->supplier->name . ___(' for amount ') . $invoice->total_amount . ___(' has been recorded.'),
-                route('tenant.purchases.show', $invoice->id),
+                ___('Purchase from ') . $lockedInvoice->supplier->name . ___(' for amount ') . $lockedInvoice->total_amount . ___(' has been recorded.'),
+                route('tenant.purchases.show', $lockedInvoice->id),
                 'info'
             );
         });
+
+        $invoice->refresh();
     }
 
     protected function costPerBaseUnit($item): float

@@ -246,89 +246,101 @@ class SalesService
      */
     public function completeInvoice(SalesInvoice $invoice)
     {
-        if ($invoice->status === 'completed') {
-            return;
-        }
-
-        if ($invoice->status === 'voided') {
-            throw new \RuntimeException(___('Cannot complete a voided invoice.'));
-        }
-
-        $this->periodLockService->assertOpen($invoice->date);
-
-        // Credit limit enforcement
-        if ($invoice->due_amount > 0 && $invoice->customer_id) {
-            $customer = Customer::find($invoice->customer_id);
-            $limit = (float) ($customer->credit_limit ?? 0);
-            if ($limit > 0 && (($customer->current_balance + $invoice->due_amount) > $limit)) {
-                throw new \RuntimeException(
-                    ___('Customer credit limit exceeded. Limit:') . ' ' . number_format($limit, 2)
-                    . ' / ' . ___('Balance:') . ' ' . number_format($customer->current_balance, 2)
-                );
-            }
-        }
-
-        // 1. Pre-validation: Check stock availability
-        foreach ($invoice->items as $item) {
-            $quantityInBaseUnit = $this->inventoryService->convertToBaseUnit($item->quantity, $item->unit_id);
-            $currentStock = $this->inventoryService->getStock($item->product_id, $invoice->warehouse_id);
-            if ($currentStock < $quantityInBaseUnit) {
-                $product = $item->product;
-                throw new \Exception(___('Insufficient stock for product:') . ' ' . $product->name . ' (' . ___('Available:') . ' ' . $currentStock . ')');
-            }
-        }
-
         DB::transaction(function () use ($invoice) {
+            $lockedInvoice = SalesInvoice::with(['items.product', 'customer'])
+                ->lockForUpdate()
+                ->findOrFail($invoice->id);
+
+            if ($lockedInvoice->status === 'completed') {
+                return;
+            }
+
+            if ($lockedInvoice->status === 'voided') {
+                throw new \RuntimeException(___('Cannot complete a voided invoice.'));
+            }
+
+            $this->periodLockService->assertOpen($lockedInvoice->date);
+
+            // Credit limit enforcement inside transaction with locked customer row
+            if ($lockedInvoice->due_amount > 0 && $lockedInvoice->customer_id) {
+                $customer = Customer::lockForUpdate()->find($lockedInvoice->customer_id);
+                $limit = (float) ($customer->credit_limit ?? 0);
+                if ($limit > 0 && (($customer->current_balance + $lockedInvoice->due_amount) > $limit)) {
+                    throw new \RuntimeException(
+                        ___('Customer credit limit exceeded. Limit:') . ' ' . number_format($limit, 2)
+                        . ' / ' . ___('Balance:') . ' ' . number_format($customer->current_balance, 2)
+                    );
+                }
+            }
+
+            // 1. Lock inventory rows (ordered by product_id to avoid deadlocks) and validate availability
+            $requiredByProduct = [];
+            $productMap = [];
+            foreach ($lockedInvoice->items as $item) {
+                $quantityInBaseUnit = (float) $this->inventoryService->convertToBaseUnit($item->quantity, $item->unit_id);
+                $requiredByProduct[$item->product_id] = ($requiredByProduct[$item->product_id] ?? 0.0) + $quantityInBaseUnit;
+                $productMap[$item->product_id] = $item->product;
+            }
+            ksort($requiredByProduct);
+
+            foreach ($requiredByProduct as $productId => $requiredQty) {
+                $currentStock = $this->inventoryService->getLockedStock((int) $productId, (int) $lockedInvoice->warehouse_id);
+                if ($currentStock < $requiredQty) {
+                    $product = $productMap[$productId];
+                    throw new \Exception(___('Insufficient stock for product:') . ' ' . ($product?->name ?? ('#' . $productId)) . ' (' . ___('Available:') . ' ' . $currentStock . ')');
+                }
+            }
+
             // 2. Update Inventory for each item at current per-warehouse avg_cost and capture movement values
             $movementCostByItemId = [];
-            foreach ($invoice->items as $item) {
+            foreach ($lockedInvoice->items as $item) {
                 $movement = $this->inventoryService->adjustStock(
                     $item->product_id,
-                    $invoice->warehouse_id,
+                    $lockedInvoice->warehouse_id,
                     -$item->quantity, // Negative for deduction
                     'sales',
-                    ___('Sales Invoice #') . $invoice->invoice_no,
-                    $invoice->id,
+                    ___('Sales Invoice #') . $lockedInvoice->invoice_no,
+                    $lockedInvoice->id,
                     $item->unit_id
                 );
                 $movementCostByItemId[$item->id] = abs((float) $movement->value);
             }
 
             // 3. Accounting Integration: Create Journal Entry using posting-time movement values for COGS
-            $this->recordSalesAccountingEntry($invoice, $movementCostByItemId);
+            $this->recordSalesAccountingEntry($lockedInvoice, $movementCostByItemId);
 
             // 4. Mark as Completed and record initial cash/bank settlement allocation
-            $initialPaid = min(max(0.0, (float) $invoice->paid_amount), (float) $invoice->total_amount);
-            $invoice->update(['status' => 'completed']);
+            $initialPaid = min(max(0.0, (float) $lockedInvoice->paid_amount), (float) $lockedInvoice->total_amount);
+            $lockedInvoice->update(['status' => 'completed']);
 
             /** @var SettlementService $settlement */
             $settlement = app(SettlementService::class);
-            $invoiceDate = $invoice->date instanceof \Carbon\CarbonInterface
-                ? $invoice->date->format('Y-m-d')
-                : (string) $invoice->date;
+            $invoiceDate = $lockedInvoice->date instanceof \Carbon\CarbonInterface
+                ? $lockedInvoice->date->format('Y-m-d')
+                : (string) $lockedInvoice->date;
 
             if ($initialPaid > 0.0001) {
-                $settlement->allocate($invoice, 'invoice_cash_payment', (int) $invoice->id, $initialPaid, $invoiceDate);
+                $settlement->allocate($lockedInvoice, 'invoice_cash_payment', (int) $lockedInvoice->id, $initialPaid, $invoiceDate);
             } else {
-                $settlement->recalculate($invoice);
+                $settlement->recalculate($lockedInvoice);
             }
 
             // 6. Notify Tenant about the new sale
             notifyTenant(
-                $invoice->tenant_id, 
-                ___('New Sales Invoice'), 
-                ___('Invoice #') . $invoice->invoice_no . ___(' has been completed for ') . $invoice->customer->name,
-                route('tenant.sales.show', $invoice->id),
+                $lockedInvoice->tenant_id,
+                ___('New Sales Invoice'),
+                ___('Invoice #') . $lockedInvoice->invoice_no . ___(' has been completed for ') . $lockedInvoice->customer->name,
+                route('tenant.sales.show', $lockedInvoice->id),
                 'success'
             );
 
             // 7. Check for Low Stock after adjustment and notify if needed
-            foreach ($invoice->items as $item) {
+            foreach ($lockedInvoice->items as $item) {
                 $product = $item->product;
                 $currentStock = $this->inventoryService->getProductTotalStock($product->id);
                 if ($currentStock <= $product->reorder_level) {
                     notifyTenant(
-                        $invoice->tenant_id,
+                        $lockedInvoice->tenant_id,
                         ___('Low Stock Alert'),
                         ___('Product ') . $product->name . ___(' is low on stock. Current quantity: ') . $currentStock,
                         route('tenant.products.index'),
@@ -337,6 +349,8 @@ class SalesService
                 }
             }
         });
+
+        $invoice->refresh();
     }
 
     /**
