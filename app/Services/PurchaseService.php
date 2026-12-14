@@ -260,7 +260,7 @@ class PurchaseService
                 'supplier_id' => $data['supplier_id'],
                 'warehouse_id' => $data['warehouse_id'],
                 'date' => $data['date'],
-                'reference_no' => $data['reference_no'] ?? $this->documentNumberService->nextPurchaseReference($tenantId),
+                'reference_no' => !empty($data['reference_no']) ? $data['reference_no'] : $this->documentNumberService->nextPurchaseReference($tenantId),
                 'status' => 'draft',
                 'payment_status' => $totals['payment_status'],
                 'payment_method' => $data['payment_method'],

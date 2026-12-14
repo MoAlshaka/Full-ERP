@@ -101,7 +101,7 @@ class SalesService
                 'warehouse_id' => $data['warehouse_id'],
                 'quotation_id' => $data['quotation_id'] ?? null,
                 'date' => $data['date'] ?? now()->format('Y-m-d'),
-                'invoice_no' => $data['invoice_no'] ?? $this->documentNumberService->nextSalesInvoice($tenantId),
+                'invoice_no' => !empty($data['invoice_no']) ? $data['invoice_no'] : $this->documentNumberService->nextSalesInvoice($tenantId),
                 'status' => 'draft',
                 'payment_status' => $totals['payment_status'],
                 'payment_method' => $data['payment_method'],

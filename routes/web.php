@@ -40,7 +40,7 @@ Route::group(
                 Route::post('plans/{plan}/toggle-status', [\App\Http\Controllers\Admin\PlanController::class, 'toggleStatus'])->name('plans.toggle-status');
 
                 // Tenants Management
-                Route::resource('tenants', \App\Http\Controllers\Admin\TenantController::class);
+                Route::resource('tenants', \App\Http\Controllers\Admin\TenantController::class)->only(['index', 'store', 'update', 'destroy']);
                 Route::post('tenants/{tenant}/toggle-status', [\App\Http\Controllers\Admin\TenantController::class, 'toggleStatus'])->name('tenants.toggle-status');
                 Route::post('tenants/{tenant}/renew', [\App\Http\Controllers\Admin\TenantController::class, 'renew'])->name('tenants.renew');
             });
