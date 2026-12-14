@@ -194,25 +194,32 @@ class AccountingController extends Controller implements HasMiddleware
      */
     public function profitAndLoss(Request $request)
     {
-        $fromDate = $request->get('from_date', date('Y-m-01'));
-        $toDate = $request->get('to_date', date('Y-m-d'));
+        $periods = \App\Models\FiscalPeriod::orderByDesc('starts_on')->get();
+        $selectedPeriod = null;
 
-        $accounts = Account::select('id', 'code', 'name', 'type')
-            ->withSum(['journalItems as total_debit' => function ($q) use ($fromDate, $toDate) {
-                $q->whereHas('entry', fn($e) => $e->whereBetween('date', [$fromDate, $toDate]));
-            }], 'debit')
-            ->withSum(['journalItems as total_credit' => function ($q) use ($fromDate, $toDate) {
-                $q->whereHas('entry', fn($e) => $e->whereBetween('date', [$fromDate, $toDate]));
-            }], 'credit')
-            ->whereIn('type', ['revenue', 'expense', 'cogs'])
-            ->where('is_group', false)
-            ->get();
+        if ($request->filled('fiscal_period_id')) {
+            $selectedPeriod = $periods->firstWhere('id', (int) $request->get('fiscal_period_id'));
+        } elseif (!$request->filled('from_date') && !$request->filled('to_date')) {
+            $today = date('Y-m-d');
+            $selectedPeriod = $periods->first(fn ($p) => $p->status === 'open'
+                && $p->starts_on->format('Y-m-d') <= $today
+                && $p->ends_on->format('Y-m-d') >= $today)
+                ?? $periods->firstWhere('status', 'open');
+        }
 
-        $revenues = $accounts->where('type', 'revenue');
-        $cogs = $accounts->where('type', 'cogs');
-        $expenses = $accounts->where('type', 'expense');
+        $report = $this->accountingService->getProfitAndLoss(
+            $request->get('from_date'),
+            $request->get('to_date'),
+            $selectedPeriod
+        );
 
-        return view('tenant.accounting.profit_loss', compact('revenues', 'cogs', 'expenses', 'fromDate', 'toDate'));
+        $revenues = $report['revenues'];
+        $cogs = $report['cogs'];
+        $expenses = $report['expenses'];
+        $fromDate = $report['from_date'];
+        $toDate = $report['to_date'];
+
+        return view('tenant.accounting.profit_loss', compact('revenues', 'cogs', 'expenses', 'fromDate', 'toDate', 'periods', 'selectedPeriod'));
     }
 
     /**

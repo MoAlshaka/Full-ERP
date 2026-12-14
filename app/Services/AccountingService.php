@@ -294,12 +294,15 @@ class AccountingService
             }
         }
 
-        // Include Current Period Net Income (Revenue - COGS & Expenses) in Equity so Balance Sheet balances
+        // Include Current Period / Open Period Net Income (Revenue - COGS & Expenses) in Equity so Balance Sheet balances
+        $hasPeriods = \App\Models\FiscalPeriod::where('tenant_id', $tenantId)->exists();
         $netIncome = $totalRevenue - $totalExpenses;
         if (abs($netIncome) >= 0.001) {
             $netIncomeAccount = new Account([
                 'code' => '3999',
-                'name' => ['ar' => 'صافي الربح (الخسارة) للفترة الحالية', 'en' => 'Current Period Net Income'],
+                'name' => $hasPeriods
+                    ? ['ar' => 'حركة الفترة المفتوحة الحالية', 'en' => 'Current Open Period Movement']
+                    : ['ar' => 'صافي الربح (الخسارة) للفترة الحالية', 'en' => 'Current Period Net Income'],
                 'type' => 'equity',
                 'is_group' => false,
             ]);
@@ -325,6 +328,65 @@ class AccountingService
             'total_equity' => $totalEquity,
             'liabilities_plus_equity' => $totalLiabilities + $totalEquity,
             'is_balanced' => abs($totalAssets - ($totalLiabilities + $totalEquity)) < 0.01
+        ];
+    }
+
+    /**
+     * Generate Profit & Loss summary for a date range or fiscal period (excluding closing entries).
+     */
+    public function getProfitAndLoss(?string $fromDate = null, ?string $toDate = null, ?\App\Models\FiscalPeriod $period = null): array
+    {
+        $tenantId = TenantContext::optional();
+        if ($period) {
+            $fromDate = $period->starts_on->format('Y-m-d');
+            $toDate = $period->ends_on->format('Y-m-d');
+        } else {
+            $fromDate = $fromDate ?? date('Y-m-01');
+            $toDate = $toDate ?? date('Y-m-d');
+        }
+
+        $closingEntryIds = $tenantId
+            ? \App\Models\FiscalPeriod::where('tenant_id', $tenantId)
+                ->whereNotNull('closing_entry_id')
+                ->pluck('closing_entry_id')
+                ->all()
+            : [];
+
+        $constraint = function ($q) use ($fromDate, $toDate, $closingEntryIds) {
+            $q->whereHas('entry', function ($e) use ($fromDate, $toDate, $closingEntryIds) {
+                $e->whereBetween('date', [$fromDate, $toDate]);
+                if (!empty($closingEntryIds)) {
+                    $e->whereNotIn('id', $closingEntryIds);
+                }
+            });
+        };
+
+        $accounts = Account::select('id', 'code', 'name', 'type')
+            ->withSum(['journalItems as total_debit' => $constraint], 'debit')
+            ->withSum(['journalItems as total_credit' => $constraint], 'credit')
+            ->whereIn('type', ['revenue', 'expense', 'cogs'])
+            ->where('is_group', false)
+            ->get();
+
+        $revenues = $accounts->where('type', 'revenue');
+        $cogs = $accounts->where('type', 'cogs');
+        $expenses = $accounts->where('type', 'expense');
+
+        $totalRevenue = $revenues->sum(fn ($a) => (float) ($a->total_credit ?? 0) - (float) ($a->total_debit ?? 0));
+        $totalCogs = $cogs->sum(fn ($a) => (float) ($a->total_debit ?? 0) - (float) ($a->total_credit ?? 0));
+        $totalExpenses = $expenses->sum(fn ($a) => (float) ($a->total_debit ?? 0) - (float) ($a->total_credit ?? 0));
+
+        return [
+            'from_date' => $fromDate,
+            'to_date' => $toDate,
+            'period' => $period,
+            'revenues' => $revenues,
+            'cogs' => $cogs,
+            'expenses' => $expenses,
+            'total_revenue' => round($totalRevenue, 3),
+            'total_cogs' => round($totalCogs, 3),
+            'total_expenses' => round($totalExpenses, 3),
+            'net_income' => round($totalRevenue - $totalCogs - $totalExpenses, 3),
         ];
     }
 
@@ -472,42 +534,40 @@ class AccountingService
     }
 
     /**
-     * Categorize a cash flow transaction.
+     * Categorize a cash flow transaction strictly by the counterpart account type/code
+     * on the same journal entry (never by free-text description wording).
      */
     private function categorizeCashFlow($journalItem)
     {
-        $description = strtolower($journalItem->description);
-        $accountCode = $journalItem->account->code;
+        $counterparts = JournalItem::with('account')
+            ->where('journal_entry_id', $journalItem->journal_entry_id)
+            ->where('id', '!=', $journalItem->id)
+            ->get();
 
-        // Investing activities MUST be checked before generic "payment" operating keyword
-        if (
-            str_contains($description, 'fixed asset') || str_contains($description, 'investment') ||
-            str_contains($description, 'equipment') || str_contains($description, 'property') ||
-            str_contains($description, 'أصل') || str_contains($description, 'أصول')
-        ) {
-            return 'investing';
+        foreach ($counterparts as $other) {
+            $acc = $other->account;
+            if (!$acc) {
+                continue;
+            }
+            $code = (string) $acc->code;
+            // Fixed assets / non-current investments (12xx) -> Investing
+            if ($acc->type === 'asset' && str_starts_with($code, '12')) {
+                return 'investing';
+            }
         }
 
-        // Financing activities: Loans, equity, dividends, capital
-        if (
-            str_contains($description, 'loan') || str_contains($description, 'equity') ||
-            str_contains($description, 'dividend') || str_contains($description, 'capital') ||
-            str_contains($description, 'قرض') || str_contains($description, 'رأس المال')
-        ) {
-            return 'financing';
+        foreach ($counterparts as $other) {
+            $acc = $other->account;
+            if (!$acc) {
+                continue;
+            }
+            $code = (string) $acc->code;
+            // Equity (3xxx) or non-current loans (22xx) -> Financing
+            if ($acc->type === 'equity' || str_starts_with($code, '3') || ($acc->type === 'liability' && str_starts_with($code, '22'))) {
+                return 'financing';
+            }
         }
 
-        // Operating activities: Sales, purchases, expenses, payments from customers, payments to suppliers
-        if (
-            str_contains($description, 'sale') || str_contains($description, 'invoice') ||
-            str_contains($description, 'purchase') || str_contains($description, 'expense') ||
-            str_contains($description, 'customer') || str_contains($description, 'supplier') ||
-            str_contains($description, 'receipt') || str_contains($description, 'payment')
-        ) {
-            return 'operating';
-        }
-
-        // Default to operating
         return 'operating';
     }
 

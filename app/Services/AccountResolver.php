@@ -26,6 +26,7 @@ class AccountResolver
         'inventory_adjustment' => ['5102', '5100'],
         'expense_default' => ['6300', '6200', '6100'],
         'labor_absorption' => ['2103', '1101'],
+        'retained_earnings' => ['3900', '3200'],
     ];
 
     /**
@@ -250,5 +251,10 @@ class AccountResolver
     public function laborAbsorption(?Product $product = null, ?int $warehouseId = null, ?int $tenantId = null): Account
     {
         return $this->resolve('labor_absorption', $product, $warehouseId, $tenantId);
+    }
+
+    public function retainedEarnings(?Product $product = null, ?int $warehouseId = null, ?int $tenantId = null): Account
+    {
+        return $this->resolve('retained_earnings', $product, $warehouseId, $tenantId);
     }
 }

@@ -45,7 +45,8 @@ class StandardCOASeeder extends Seeder
             // Equity
             ['code' => '3000', 'name' => ['ar' => 'حقوق الملكية', 'en' => 'Equity'], 'type' => 'equity', 'is_group' => true, 'parent_id' => null, 'children' => [
                 ['code' => '3100', 'name' => ['ar' => 'رأس المال', 'en' => 'Capital'], 'type' => 'equity', 'is_group' => false],
-                ['code' => '3200', 'name' => ['ar' => 'الأرباح المرحلة', 'en' => 'Retained Earnings'], 'type' => 'equity', 'is_group' => false],
+                ['code' => '3200', 'name' => ['ar' => 'احتياطيات وأرباح محتجزة', 'en' => 'Reserves'], 'type' => 'equity', 'is_group' => false],
+                ['code' => '3900', 'name' => ['ar' => 'الأرباح المرحلة', 'en' => 'Retained Earnings'], 'type' => 'equity', 'is_group' => false],
             ]],
 
             // Revenue
