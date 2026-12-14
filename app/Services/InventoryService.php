@@ -47,47 +47,119 @@ class InventoryService
      * @param int|null $unitId
      * @return void
      */
-    public function adjustStock($productId, $warehouseId, $quantity, $type, $notes = null, $referenceId = null, $unitId = null)
+    public function adjustStock($productId, $warehouseId, $quantity, $type, $notes = null, $referenceId = null, $unitId = null, ?float $unitCost = null): InventoryMovement
     {
         // Convert to base unit if unitId is provided
-        $baseQuantity = $unitId ? $this->convertToBaseUnit($quantity, $unitId) : $quantity;
+        $baseQuantity = (float) ($unitId ? $this->convertToBaseUnit($quantity, $unitId) : $quantity);
 
-        DB::transaction(function () use ($productId, $warehouseId, $quantity, $baseQuantity, $type, $notes, $referenceId) {
+        return DB::transaction(function () use ($productId, $warehouseId, $baseQuantity, $type, $notes, $referenceId, $unitCost) {
             $tenantId = TenantContext::optional();
 
             if (!$tenantId) {
                 throw new \Exception('Tenant ID is required for stock adjustment');
             }
 
-            // 1. Record the movement (using original quantity for history, but baseQuantity for stock)
-            InventoryMovement::create([
+            // 1. Lock or create the (product_id, warehouse_id) inventory row
+            $inventory = Inventory::withoutGlobalScopes()
+                ->where('product_id', $productId)
+                ->where('warehouse_id', $warehouseId)
+                ->lockForUpdate()
+                ->first();
+
+            $product = Product::withoutGlobalScopes()->find($productId);
+
+            if (!$inventory) {
+                $initialCost = $unitCost !== null ? $unitCost : (float) ($product?->cost_price ?? 0);
+                try {
+                    $inventory = Inventory::withoutGlobalScopes()->create([
+                        'tenant_id' => $tenantId,
+                        'product_id' => $productId,
+                        'warehouse_id' => $warehouseId,
+                        'quantity' => 0,
+                        'avg_cost' => round($initialCost, 4),
+                    ]);
+                } catch (\Illuminate\Database\QueryException $e) {
+                    // Concurrent first-time insert won the race — re-read with lock
+                }
+
+                $inventory = Inventory::withoutGlobalScopes()
+                    ->where('product_id', $productId)
+                    ->where('warehouse_id', $warehouseId)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+            }
+
+            // 2. Resolve movement unit cost & update per-warehouse moving average on inward receipts
+            $currentAvg = (float) $inventory->avg_cost;
+            $effectiveUnitCost = $unitCost !== null
+                ? $unitCost
+                : ($currentAvg > 0 ? $currentAvg : (float) ($product?->cost_price ?? 0));
+
+            if ($baseQuantity > 0) {
+                $oldQty = max(0.0, (float) $inventory->quantity);
+                if ($unitCost !== null) {
+                    $newTotalQty = $oldQty + $baseQuantity;
+                    $newAvg = $newTotalQty > 0
+                        ? (($oldQty * $currentAvg) + ($baseQuantity * $effectiveUnitCost)) / $newTotalQty
+                        : $effectiveUnitCost;
+                    $inventory->avg_cost = round($newAvg, 4);
+                } elseif ($currentAvg <= 0 && $effectiveUnitCost > 0) {
+                    $inventory->avg_cost = round($effectiveUnitCost, 4);
+                }
+            }
+
+            $inventory->quantity = (float) $inventory->quantity + $baseQuantity;
+            $inventory->save();
+
+            // 3. Keep products.cost_price synchronized as a reporting cache across warehouses
+            if ($product && $baseQuantity > 0 && $unitCost !== null) {
+                $totals = Inventory::withoutGlobalScopes()
+                    ->where('product_id', $productId)
+                    ->where('quantity', '>', 0)
+                    ->get(['quantity', 'avg_cost']);
+
+                $totalQty = (float) $totals->sum('quantity');
+                if ($totalQty > 0) {
+                    $totalVal = (float) $totals->sum(fn ($r) => (float) $r->quantity * (float) $r->avg_cost);
+                    Product::withoutGlobalScopes()
+                        ->where('id', $productId)
+                        ->update(['cost_price' => round($totalVal / $totalQty, 2)]);
+                }
+            }
+
+            // 4. Record the valued movement
+            return InventoryMovement::create([
                 'tenant_id' => $tenantId,
                 'product_id' => $productId,
                 'warehouse_id' => $warehouseId,
-                'quantity' => $baseQuantity, // We store base unit quantity in movement records for consistency
+                'quantity' => $baseQuantity,
+                'unit_cost' => round($effectiveUnitCost, 4),
+                'value' => round($baseQuantity * $effectiveUnitCost, 3),
                 'type' => $type,
                 'reference_id' => $referenceId,
                 'user_id' => Auth::id(),
-                'notes' => $notes
+                'notes' => $notes,
             ]);
-
-            // 2. Update the balance in inventories table
-            $inventory = Inventory::where('product_id', $productId)
-                ->where('warehouse_id', $warehouseId)
-                ->first();
-
-            if ($inventory) {
-                $inventory->quantity += $baseQuantity;
-                $inventory->save();
-            } else {
-                Inventory::create([
-                    'tenant_id' => $tenantId,
-                    'product_id' => $productId,
-                    'warehouse_id' => $warehouseId,
-                    'quantity' => $baseQuantity
-                ]);
-            }
         });
+    }
+
+    /**
+     * Get the current per-warehouse moving average cost for a product.
+     */
+    public function getWarehouseAvgCost(int $productId, int $warehouseId): float
+    {
+        $inv = Inventory::withoutGlobalScopes()
+            ->where('product_id', $productId)
+            ->where('warehouse_id', $warehouseId)
+            ->first();
+
+        if ($inv && (float) $inv->avg_cost > 0) {
+            return (float) $inv->avg_cost;
+        }
+
+        $product = Product::withoutGlobalScopes()->find($productId);
+
+        return (float) ($product?->cost_price ?? 0);
     }
 
     /**
@@ -156,7 +228,7 @@ class InventoryService
                 }
             }
 
-            $this->adjustStock(
+            $movement = $this->adjustStock(
                 $data['product_id'],
                 $data['warehouse_id'],
                 $qty,
@@ -172,7 +244,8 @@ class InventoryService
                     $product,
                     $signedBaseQty,
                     $date,
-                    $data['notes'] ?? ___('Stock Adjustment')
+                    $data['notes'] ?? ___('Stock Adjustment'),
+                    abs((float) $movement->value)
                 );
 
                 notifyTenant(
@@ -202,7 +275,7 @@ class InventoryService
                 $difference = $item['physical_qty'] - $currentQty;
 
                 if ($difference != 0) {
-                    $this->adjustStock(
+                    $movement = $this->adjustStock(
                         $item['product_id'],
                         $warehouseId,
                         $difference,
@@ -216,7 +289,8 @@ class InventoryService
                             $product,
                             (float) $difference,
                             $date,
-                            ___('Audit Adjustment - Physical count reconcile')
+                            ___('Audit Adjustment - Physical count reconcile'),
+                            abs((float) $movement->value)
                         );
                     }
 
@@ -231,9 +305,9 @@ class InventoryService
     /**
      * Post balanced GL entry for inventory gain/loss adjustments.
      */
-    protected function recordInventoryAdjustmentAccountingEntry(Product $product, float $signedBaseQty, string $date, string $reason): void
+    protected function recordInventoryAdjustmentAccountingEntry(Product $product, float $signedBaseQty, string $date, string $reason, ?float $movementValue = null): void
     {
-        $amount = abs($signedBaseQty) * (float) $product->cost_price;
+        $amount = $movementValue !== null ? $movementValue : abs($signedBaseQty) * (float) $product->cost_price;
         if ($amount <= 0) {
             return;
         }

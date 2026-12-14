@@ -237,9 +237,10 @@ class SalesService
         }
 
         DB::transaction(function () use ($invoice) {
-            // 2. Update Inventory for each item
+            // 2. Update Inventory for each item at current per-warehouse avg_cost and capture movement values
+            $movementCostByItemId = [];
             foreach ($invoice->items as $item) {
-                $this->inventoryService->adjustStock(
+                $movement = $this->inventoryService->adjustStock(
                     $item->product_id,
                     $invoice->warehouse_id,
                     -$item->quantity, // Negative for deduction
@@ -248,10 +249,11 @@ class SalesService
                     $invoice->id,
                     $item->unit_id
                 );
+                $movementCostByItemId[$item->id] = abs((float) $movement->value);
             }
 
-            // 3. Accounting Integration: Create Journal Entry
-            $this->recordSalesAccountingEntry($invoice);
+            // 3. Accounting Integration: Create Journal Entry using posting-time movement values for COGS
+            $this->recordSalesAccountingEntry($invoice, $movementCostByItemId);
 
             // 4. Mark as Completed and record initial cash/bank settlement allocation
             $initialPaid = min(max(0.0, (float) $invoice->paid_amount), (float) $invoice->total_amount);
@@ -345,7 +347,7 @@ class SalesService
     /**
      * Record the accounting impact of a sale (Revenue and COGS).
      */
-    protected function recordSalesAccountingEntry(SalesInvoice $invoice)
+    protected function recordSalesAccountingEntry(SalesInvoice $invoice, array $movementCostByItemId = [])
     {
         $invoice->loadMissing('items.product');
         /** @var AccountResolver $resolver */
@@ -354,7 +356,9 @@ class SalesService
         $warehouseId = $invoice->warehouse_id ? (int) $invoice->warehouse_id : null;
 
         $items = [];
-        $totalCost = $invoice->items->sum(fn($i) => $i->cost_price * $i->quantity);
+        $totalCost = !empty($movementCostByItemId)
+            ? array_sum($movementCostByItemId)
+            : $invoice->items->sum(fn($i) => $i->cost_price * $i->quantity);
         $taxAmount = (float) $invoice->tax_amount;
         $netRevenue = (float) $invoice->total_amount - $taxAmount;
 
@@ -456,7 +460,9 @@ class SalesService
         $cogsByAccount = [];
         $invByAccount = [];
         foreach ($invoice->items as $line) {
-            $lineCost = (float) $line->cost_price * (float) $line->quantity;
+            $lineCost = array_key_exists($line->id, $movementCostByItemId)
+                ? (float) $movementCostByItemId[$line->id]
+                : (float) $line->cost_price * (float) $line->quantity;
             if ($lineCost <= 0) {
                 continue;
             }

@@ -38,9 +38,6 @@ class PurchaseService
 
         DB::transaction(function () use ($invoice) {
             foreach ($invoice->items as $item) {
-                $qtyOnHand = (float) $this->inventoryService->getProductTotalStock($item->product_id);
-                $oldCost = (float) Product::where('id', $item->product_id)->value('cost_price');
-                $qtyPurchasedBase = $this->inventoryService->convertToBaseUnit($item->quantity, $item->unit_id);
                 $costPerBaseUnit = $this->costPerBaseUnit($item);
 
                 $this->inventoryService->adjustStock(
@@ -50,16 +47,9 @@ class PurchaseService
                     'purchase',
                     ___('Purchase Invoice #') . $invoice->reference_no,
                     $invoice->id,
-                    $item->unit_id
+                    $item->unit_id,
+                    $costPerBaseUnit
                 );
-
-                $newCost = ($qtyOnHand + $qtyPurchasedBase) > 0
-                    ? (($qtyOnHand * $oldCost) + ($qtyPurchasedBase * $costPerBaseUnit)) / ($qtyOnHand + $qtyPurchasedBase)
-                    : $costPerBaseUnit;
-
-                Product::where('id', $item->product_id)->update([
-                    'cost_price' => round($newCost, 3),
-                ]);
             }
 
             $this->recordAccountingEntry($invoice);

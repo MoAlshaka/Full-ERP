@@ -100,8 +100,8 @@ class ManufacturingService
                 // Quantity required = (Unit Qty * Order Qty) / (1 - waste%)
                 $requiredQty = ($item->quantity * $lockedOrder->quantity) / $wasteFactor;
 
-                // Deduct raw material stock using InventoryService
-                $this->inventoryService->adjustStock(
+                // Deduct raw material stock using InventoryService (valued at warehouse avg_cost)
+                $movement = $this->inventoryService->adjustStock(
                     $item->product_id,
                     $lockedOrder->warehouse_id,
                     -$requiredQty,
@@ -110,35 +110,26 @@ class ManufacturingService
                     $lockedOrder->id
                 );
 
-                // Calculate material cost impact
-                $totalMaterialCost += ((float) ($item->product?->cost_price ?? 0) * $requiredQty);
+                // Calculate material cost impact from the valued movement
+                $totalMaterialCost += abs((float) $movement->value);
             }
 
             $totalLaborCost = (float) $lockedOrder->quantity * (float) $lockedOrder->labor_cost_per_unit;
             $totalProductionCost = $totalMaterialCost + $totalLaborCost;
+            $unitManufacturedCost = (float) $lockedOrder->quantity > 0
+                ? $totalProductionCost / (float) $lockedOrder->quantity
+                : 0.0;
 
-            // Update finished good Weighted Average Cost (WAC) before adding stock
-            $finishedProduct = Product::lockForUpdate()->find($lockedOrder->product_id);
-            if ($finishedProduct && (float) $lockedOrder->quantity > 0) {
-                $existingQty = max(0, (float) $this->inventoryService->getStock($finishedProduct->id, $lockedOrder->warehouse_id));
-                $oldCost = (float) $finishedProduct->cost_price;
-                $unitManufacturedCost = $totalProductionCost / (float) $lockedOrder->quantity;
-                $newTotalQty = $existingQty + (float) $lockedOrder->quantity;
-                $newWac = $newTotalQty > 0
-                    ? (($existingQty * $oldCost) + ((float) $lockedOrder->quantity * $unitManufacturedCost)) / $newTotalQty
-                    : $unitManufacturedCost;
-
-                $finishedProduct->update(['cost_price' => round($newWac, 3)]);
-            }
-
-            // Add finished good stock using InventoryService
+            // Add finished good stock using InventoryService with manufactured unit cost (absorbs into per-warehouse avg_cost)
             $this->inventoryService->adjustStock(
                 $lockedOrder->product_id,
                 $lockedOrder->warehouse_id,
                 $lockedOrder->quantity,
                 'manufacturing_in',
                 ___('Finished goods from Production Order #') . $lockedOrder->order_no,
-                $lockedOrder->id
+                $lockedOrder->id,
+                null,
+                $unitManufacturedCost
             );
 
             // Update order status and total cost
