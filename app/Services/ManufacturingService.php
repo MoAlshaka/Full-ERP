@@ -134,11 +134,11 @@ class ManufacturingService
             }
             ksort($requirements);
 
-            // Enforce availability check for all tenants with inventory or accounting configured
+            // Enforce availability check for all tenants with inventory or account mappings configured
             $enforceAvailability = \App\Models\Inventory::withoutGlobalScopes()
                 ->where('tenant_id', $lockedOrder->tenant_id)
                 ->exists()
-                || \App\Models\Account::withoutGlobalScopes()
+                || \App\Models\AccountMapping::withoutGlobalScopes()
                     ->where('tenant_id', $lockedOrder->tenant_id)
                     ->exists();
 

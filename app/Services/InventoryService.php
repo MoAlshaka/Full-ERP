@@ -91,6 +91,9 @@ class InventoryService
 
             // 2. Resolve movement unit cost & update per-warehouse moving average on inward receipts
             $currentAvg = (float) $inventory->avg_cost;
+            if ($currentAvg <= 0 && (float) $inventory->quantity > 0 && $product && (float) $product->cost_price > 0) {
+                $currentAvg = (float) $product->cost_price;
+            }
             $effectiveUnitCost = $unitCost !== null
                 ? $unitCost
                 : ($currentAvg > 0 ? $currentAvg : (float) ($product?->cost_price ?? 0));
