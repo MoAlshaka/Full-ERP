@@ -67,6 +67,11 @@ class DocumentNumberService
         return $this->next($tenantId, \App\Models\SalesReturn::class, 'return_no', $prefix);
     }
 
+    public function nextCreditNote(int $tenantId, string $prefix = 'CN-'): string
+    {
+        return $this->next($tenantId, \App\Models\SalesReturn::class, 'credit_note_no', $prefix);
+    }
+
     public function nextPurchaseReturn(int $tenantId, string $prefix = 'PRET-'): string
     {
         return $this->next($tenantId, \App\Models\PurchaseReturn::class, 'return_no', $prefix);

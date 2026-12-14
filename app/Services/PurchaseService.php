@@ -62,14 +62,22 @@ class PurchaseService
                 ]);
             }
 
-            if ($invoice->due_amount > 0) {
-                $supplier = Supplier::find($invoice->supplier_id);
-                $supplier->increment('current_balance', $invoice->due_amount);
-            }
-
             $this->recordAccountingEntry($invoice);
 
+            $initialPaid = min(max(0.0, (float) $invoice->paid_amount), (float) $invoice->total_amount);
             $invoice->update(['status' => 'completed']);
+
+            /** @var SettlementService $settlement */
+            $settlement = app(SettlementService::class);
+            $invoiceDate = $invoice->date instanceof \Carbon\CarbonInterface
+                ? $invoice->date->format('Y-m-d')
+                : (string) $invoice->date;
+
+            if ($initialPaid > 0.0001) {
+                $settlement->allocate($invoice, 'invoice_cash_payment', (int) $invoice->id, $initialPaid, $invoiceDate);
+            } else {
+                $settlement->recalculate($invoice);
+            }
 
             notifyTenant(
                 $invoice->tenant_id,
@@ -139,10 +147,6 @@ class PurchaseService
                 );
             }
 
-            if ($invoice->due_amount > 0) {
-                Supplier::where('id', $invoice->supplier_id)->decrement('current_balance', $invoice->due_amount);
-            }
-
             $this->accountingService->reverseEntriesByReference(
                 $invoice->reference_no,
                 $invoice->date,
@@ -150,6 +154,13 @@ class PurchaseService
             );
 
             $invoice->update(['status' => 'voided']);
+
+            /** @var SettlementService $settlement */
+            $settlement = app(SettlementService::class);
+            $settlement->deallocate('invoice_cash_payment', (int) $invoice->id, (int) $invoice->tenant_id);
+            if ($invoice->supplier_id) {
+                $settlement->recomputeSupplierBalance((int) $invoice->supplier_id, (int) $invoice->tenant_id);
+            }
         });
     }
 

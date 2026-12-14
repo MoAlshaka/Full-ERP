@@ -250,17 +250,24 @@ class SalesService
                 );
             }
 
-            // 3. Financial Impact: Update Customer Balance if it's a Credit sale
-            if ($invoice->due_amount > 0) {
-                $customer = Customer::find($invoice->customer_id);
-                $customer->increment('current_balance', $invoice->due_amount);
-            }
-
-            // 4. Accounting Integration: Create Journal Entry
+            // 3. Accounting Integration: Create Journal Entry
             $this->recordSalesAccountingEntry($invoice);
 
-            // 5. Mark as Completed
+            // 4. Mark as Completed and record initial cash/bank settlement allocation
+            $initialPaid = min(max(0.0, (float) $invoice->paid_amount), (float) $invoice->total_amount);
             $invoice->update(['status' => 'completed']);
+
+            /** @var SettlementService $settlement */
+            $settlement = app(SettlementService::class);
+            $invoiceDate = $invoice->date instanceof \Carbon\CarbonInterface
+                ? $invoice->date->format('Y-m-d')
+                : (string) $invoice->date;
+
+            if ($initialPaid > 0.0001) {
+                $settlement->allocate($invoice, 'invoice_cash_payment', (int) $invoice->id, $initialPaid, $invoiceDate);
+            } else {
+                $settlement->recalculate($invoice);
+            }
 
             // 6. Notify Tenant about the new sale
             notifyTenant(
@@ -318,10 +325,6 @@ class SalesService
                 );
             }
 
-            if ($invoice->due_amount > 0) {
-                Customer::where('id', $invoice->customer_id)->decrement('current_balance', $invoice->due_amount);
-            }
-
             $this->accountingService->reverseEntriesByReference(
                 [$invoice->invoice_no, 'COGS-' . $invoice->invoice_no],
                 $invoice->date,
@@ -329,6 +332,13 @@ class SalesService
             );
 
             $invoice->update(['status' => 'voided']);
+
+            /** @var SettlementService $settlement */
+            $settlement = app(SettlementService::class);
+            $settlement->deallocate('invoice_cash_payment', (int) $invoice->id, (int) $invoice->tenant_id);
+            if ($invoice->customer_id) {
+                $settlement->recomputeCustomerBalance((int) $invoice->customer_id, (int) $invoice->tenant_id);
+            }
         });
     }
 
@@ -514,21 +524,60 @@ class SalesService
                 );
             }
 
-            // 2. Financial Impact: Decrease Customer Balance (Debit reversal)
-            $customer = Customer::find($lockedReturn->customer_id);
-            if ($customer) {
-                $customer->decrement('current_balance', $lockedReturn->total_amount);
+            // 2. Credit Note numbering & open-item allocation against original invoice
+            /** @var SettlementService $settlement */
+            $settlement = app(SettlementService::class);
+
+            $creditNoteNo = $lockedReturn->credit_note_no
+                ?: $this->documentNumberService->nextCreditNote((int) $lockedReturn->tenant_id);
+            $returnDate = $lockedReturn->date instanceof \Carbon\CarbonInterface
+                ? $lockedReturn->date->format('Y-m-d')
+                : (string) $lockedReturn->date;
+
+            $arCredit = (float) $lockedReturn->total_amount;
+            $cashCredit = 0.0;
+            $settlementPaymentMethod = 'cash';
+
+            if ($lockedReturn->original_invoice_id) {
+                $originalInvoice = SalesInvoice::withoutGlobalScopes()
+                    ->lockForUpdate()
+                    ->find($lockedReturn->original_invoice_id);
+
+                if ($originalInvoice) {
+                    $settlementPaymentMethod = $originalInvoice->payment_method ?: 'cash';
+                    $openOnOriginal = $settlement->openAmount($originalInvoice);
+
+                    if ((float) $lockedReturn->total_amount > (float) $originalInvoice->total_amount + 0.0001) {
+                        throw new \RuntimeException(___('Return amount exceeds original invoice total.'));
+                    }
+
+                    $arCredit = min((float) $lockedReturn->total_amount, $openOnOriginal);
+                    $cashCredit = max(0.0, round((float) $lockedReturn->total_amount - $arCredit, 3));
+
+                    if ($arCredit > 0.0001) {
+                        $settlement->allocate($originalInvoice, 'credit_note', (int) $lockedReturn->id, $arCredit, $returnDate);
+                    }
+                }
+            } elseif ($lockedReturn->customer_id) {
+                $customer = Customer::find($lockedReturn->customer_id);
+                if ($customer) {
+                    $customer->decrement('current_balance', $lockedReturn->total_amount);
+                }
             }
 
-            // 3. Accounting Integration: Return Entry
-            $this->recordReturnAccountingEntry($lockedReturn);
+            // 3. Accounting Integration: Return Entry (splits credit between AR and Cash/Bank based on settlement)
+            $this->recordReturnAccountingEntry($lockedReturn, $arCredit, $cashCredit, $settlementPaymentMethod);
 
-            // 4. Mark as Completed
-            $lockedReturn->update(['status' => 'completed']);
+            // 4. Mark as Completed with Credit Note metadata
+            $lockedReturn->update([
+                'status' => 'completed',
+                'credit_note_no' => $creditNoteNo,
+                'credit_note_date' => $returnDate,
+            ]);
         });
     }
 
-    protected function recordReturnAccountingEntry(\App\Models\SalesReturn $return)
+    protected function recordReturnAccountingEntry(\App\Models\SalesReturn $return, ?float $arCredit = null, float $cashCredit = 0.0, string $paymentMethod = 'cash')
     {
         $return->loadMissing(['items.product', 'originalInvoice.items']);
         /** @var AccountResolver $resolver */
@@ -565,14 +614,29 @@ class SalesService
             }
         }
 
-        // Credit: AR (ar) - decreasing balance
-        $arAcc = $resolver->ar(null, $warehouseId, $tenantId);
-        $items[] = [
-            'account_id' => $arAcc->id,
-            'debit' => 0,
-            'credit' => $return->total_amount,
-            'description' => ___('Decrease customer balance for Return #') . $return->return_no
-        ];
+        // Credit split: unpaid portion credits AR (1103), paid portion credits Cash (1101) or Bank (1102)
+        $arAmount = $arCredit !== null ? $arCredit : (float) $return->total_amount;
+        if ($arAmount > 0.0001) {
+            $arAcc = $resolver->ar(null, $warehouseId, $tenantId);
+            $items[] = [
+                'account_id' => $arAcc->id,
+                'debit' => 0,
+                'credit' => $arAmount,
+                'description' => ___('Decrease customer balance for Return #') . $return->return_no
+            ];
+        }
+
+        if ($cashCredit > 0.0001) {
+            $refundAcc = $paymentMethod === 'bank'
+                ? $resolver->bank(null, $warehouseId, $tenantId)
+                : $resolver->cash(null, $warehouseId, $tenantId);
+            $items[] = [
+                'account_id' => $refundAcc->id,
+                'debit' => 0,
+                'credit' => $cashCredit,
+                'description' => ___('Refund for Return #') . $return->return_no
+            ];
+        }
 
         $this->accountingService->createEntry(
             $return->date,

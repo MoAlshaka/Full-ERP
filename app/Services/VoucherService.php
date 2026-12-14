@@ -42,9 +42,9 @@ class VoucherService
                 'notes' => $data['notes'] ?? null,
             ]);
 
-            // 2. Update Customer/Supplier balances & allocate FIFO to open invoices
-            $this->updateEntityBalance($voucher);
+            // 2. Allocate voucher to open invoices via SettlementService & derive entity balance
             $this->allocateVoucherToOpenInvoices($voucher);
+            $this->updateEntityBalance($voucher);
 
             // 3. Record Accounting Entry
             $this->recordAccountingEntry($voucher);
@@ -65,31 +65,20 @@ class VoucherService
 
     protected function updateEntityBalance(Voucher $voucher)
     {
+        /** @var SettlementService $settlement */
+        $settlement = app(SettlementService::class);
+
         if ($voucher->customer_id) {
-            $customer = Customer::find($voucher->customer_id);
-            if ($customer) {
-                if ($voucher->type == 'receipt') {
-                    $customer->decrement('current_balance', $voucher->amount);
-                } else {
-                    $customer->increment('current_balance', $voucher->amount);
-                }
-            }
+            $settlement->recomputeCustomerBalance((int) $voucher->customer_id, (int) $voucher->tenant_id);
         } elseif ($voucher->supplier_id) {
-            $supplier = Supplier::find($voucher->supplier_id);
-            if ($supplier) {
-                if ($voucher->type == 'receipt') {
-                    $supplier->increment('current_balance', $voucher->amount);
-                } else {
-                    $supplier->decrement('current_balance', $voucher->amount);
-                }
-            }
+            $settlement->recomputeSupplierBalance((int) $voucher->supplier_id, (int) $voucher->tenant_id);
         }
     }
 
     /**
      * Auto-allocate customer receipt vouchers to open Sales Invoices (FIFO)
      * and supplier payment vouchers to open Purchase Invoices (FIFO)
-     * so AR/AP Aging reports reconcile with voucher settlements.
+     * through SettlementService so invoice_allocations is the single source of truth.
      */
     protected function allocateVoucherToOpenInvoices(Voucher $voucher): void
     {
@@ -97,6 +86,12 @@ class VoucherService
         if ($remaining <= 0) {
             return;
         }
+
+        /** @var SettlementService $settlement */
+        $settlement = app(SettlementService::class);
+        $date = $voucher->date instanceof \Carbon\CarbonInterface
+            ? $voucher->date->format('Y-m-d')
+            : (string) $voucher->date;
 
         if ($voucher->customer_id && $voucher->type === 'receipt') {
             $invoices = SalesInvoice::where('tenant_id', $voucher->tenant_id)
@@ -112,17 +107,12 @@ class VoucherService
                 if ($remaining <= 0.0001) {
                     break;
                 }
-                $due = (float) $invoice->due_amount;
-                $apply = min($remaining, $due);
-                $newPaid = (float) $invoice->paid_amount + $apply;
-                $newDue = max(0, $due - $apply);
-
-                $invoice->update([
-                    'paid_amount' => $newPaid,
-                    'due_amount' => $newDue,
-                    'payment_status' => $newDue <= 0.0001 ? 'paid' : 'partial',
-                ]);
-
+                $open = $settlement->openAmount($invoice);
+                if ($open <= 0.0001) {
+                    continue;
+                }
+                $apply = min($remaining, $open);
+                $settlement->allocate($invoice, 'receipt_voucher', (int) $voucher->id, $apply, $date);
                 $remaining -= $apply;
             }
         } elseif ($voucher->supplier_id && $voucher->type === 'payment') {
@@ -139,17 +129,12 @@ class VoucherService
                 if ($remaining <= 0.0001) {
                     break;
                 }
-                $due = (float) $invoice->due_amount;
-                $apply = min($remaining, $due);
-                $newPaid = (float) $invoice->paid_amount + $apply;
-                $newDue = max(0, $due - $apply);
-
-                $invoice->update([
-                    'paid_amount' => $newPaid,
-                    'due_amount' => $newDue,
-                    'payment_status' => $newDue <= 0.0001 ? 'paid' : 'partial',
-                ]);
-
+                $open = $settlement->openAmount($invoice);
+                if ($open <= 0.0001) {
+                    continue;
+                }
+                $apply = min($remaining, $open);
+                $settlement->allocate($invoice, 'payment_voucher', (int) $voucher->id, $apply, $date);
                 $remaining -= $apply;
             }
         }
