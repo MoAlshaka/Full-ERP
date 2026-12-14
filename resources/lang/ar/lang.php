@@ -2153,4 +2153,10 @@ return array (
   'your_browser_does_not_support_pdf_preview' => 'متصفحك لا يدعم معاينة PDF.',
   'your_name_and_email_are_visible_to_other_staff_members_in_the_system_directory' => 'اسمك وبريدك الإلكتروني مرئيان لأعضاء الطاقم الآخرين في دليل النظام.',
   'youtube_url' => 'رابط اليوتيوب',
+  'supplier_reference_optional' => 'مرجع المورد (اختياري)',
+  'vendor_invoice_auto_pur_generated' => 'رقم فاتورة المورد (يتم توليد PUR- تلقائياً)',
+  'customer_reference_po_optional' => 'مرجع العميل / أمر الشراء (اختياري)',
+  'external_ref_auto_sal_generated' => 'مرجع خارجي (يتم توليد SAL- تلقائياً)',
+  'supplier_reference' => 'مرجع المورد:',
+  'customer_reference' => 'مرجع العميل:',
 );

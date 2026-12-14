@@ -103,17 +103,14 @@
                                 <td>{{ \Carbon\Carbon::parse($t['date'])->format('d/m/Y') }}</td>
                                 <td>
                                     @if($t['type'] === 'invoice' && $t['id'])
-                                        <a href="{{ route('tenant.sales.show', $t['id']) }}" class="no-print" target="_blank">{{ $t['reference'] }}</a>
-                                        <span class="print-only">{{ $t['reference'] }}</span>
+                                        <a href="{{ route('tenant.sales.show', $t['id']) }}" target="_blank">{{ $t['reference'] }}</a>
                                     @else
                                         {{ $t['reference'] }}
                                     @endif
                                 </td>
                                 <td>
                                     {{ $t['description'] }}
-                                    @if($t['type'] === 'invoice')
-                                        <span class="badge badge-soft-primary ml-1 no-print">{{ ___('Invoice') }}</span>
-                                    @elseif($t['type'] === 'receipt')
+                                    @if($t['type'] === 'receipt')
                                         <span class="badge badge-soft-success ml-1 no-print">{{ ___('Receipt') }}</span>
                                     @endif
                                 </td>
