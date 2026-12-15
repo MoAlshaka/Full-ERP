@@ -217,6 +217,35 @@ class ManufacturingPostingTest extends TestCase
         $this->assertNotSame($rawCredit->account_id, $finDebit->account_id);
     }
 
+    public function test_production_entry_balances_under_shipped_defaults_without_self_offset(): void
+    {
+        $this->inv->adjustStock($this->raw->id, $this->warehouse->id, 50, 'purchase', 'Init', null, null, 12.0);
+
+        $order = $this->mfg->createProductionOrder([
+            'order_no' => 'PO-DEFAULT-WIP-1',
+            'production_date' => '2026-05-06',
+            'product_id' => $this->finished->id,
+            'warehouse_id' => $this->warehouse->id,
+            'quantity' => 5,
+            'labor_cost_per_unit' => 6,
+        ], $this->tenant->id);
+
+        $this->mfg->completeOrder($order);
+
+        $entry = JournalEntry::with('items.account')->where('reference_no', 'PO-DEFAULT-WIP-1')->firstOrFail();
+
+        $totalDebit = (float) $entry->items->sum('debit');
+        $totalCredit = (float) $entry->items->sum('credit');
+        $this->assertGreaterThan(0, $totalDebit);
+        $this->assertEqualsWithDelta($totalDebit, $totalCredit, 0.001);
+
+        // Under shipped defaults (inventory_raw = 1104, inventory_finished = 1104), 1104 must NOT be both debited and credited in the same entry
+        $inv1104Debits = $entry->items->filter(fn ($i) => $i->account->code === '1104' && (float) $i->debit > 0);
+        $inv1104Credits = $entry->items->filter(fn ($i) => $i->account->code === '1104' && (float) $i->credit > 0);
+        $this->assertGreaterThan(0, $inv1104Debits->count());
+        $this->assertCount(0, $inv1104Credits);
+    }
+
     public function test_partial_production_values_only_what_was_produced(): void
     {
         // Warehouse avg cost for raw = 15 (distinct from product->cost_price 10)

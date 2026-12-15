@@ -132,6 +132,12 @@ class AccountingAndAgingHttpTest extends TestCase
 
     public function test_reset_is_a_noop_on_fresh_seeded_tenant(): void
     {
+        $resolver = app(\App\Services\AccountResolver::class);
+
+        // Pin canonical codes explicitly (not just before == after)
+        $this->assertSame('1104', $resolver->inventoryRaw(null, null, $this->tenant->id)->code);
+        $this->assertSame('3200', $resolver->retainedEarnings(null, null, $this->tenant->id)->code);
+
         $before = \App\Models\AccountMapping::withoutGlobalScopes()
             ->where('tenant_id', $this->tenant->id)
             ->whereNull('product_category_id')
@@ -153,6 +159,8 @@ class AccountingAndAgingHttpTest extends TestCase
             ->all();
 
         $this->assertSame($before, $after, 'Resetting a fresh seeded tenant must not change any mapping');
+        $this->assertSame('1104', $resolver->inventoryRaw(null, null, $this->tenant->id)->code);
+        $this->assertSame('3200', $resolver->retainedEarnings(null, null, $this->tenant->id)->code);
     }
 
     public function test_only_one_active_retained_earnings_account_exists(): void
@@ -164,6 +172,105 @@ class AccountingAndAgingHttpTest extends TestCase
 
         $this->assertCount(1, $retainedAccounts);
         $this->assertSame('3200', $retainedAccounts->first()->code);
+    }
+
+    public function test_consolidation_migration_handles_unposted_and_posted_3900_and_reset_guard(): void
+    {
+        // --- Branch A: Legacy tenant with 3900 having NO postings ---
+        $tenantUnposted = Tenant::create([
+            'name' => 'Legacy Unposted Tenant',
+            'domain' => 'legacy-unposted.test',
+            'status' => 'active',
+        ]);
+        (new StandardCOASeeder())->seedForTenant($tenantUnposted->id);
+        $this->artisan('accounts:install-mappings', ['--tenant' => $tenantUnposted->id])->assertExitCode(0);
+
+        $u3200 = Account::withoutGlobalScopes()->where('tenant_id', $tenantUnposted->id)->where('code', '3200')->firstOrFail();
+        $u3200->update(['name' => ['ar' => 'احتياطيات وأرباح محتجزة', 'en' => 'Reserves']]);
+        $u3900 = Account::withoutGlobalScopes()->create([
+            'tenant_id' => $tenantUnposted->id,
+            'parent_id' => $u3200->parent_id,
+            'code' => '3900',
+            'name' => ['ar' => 'الأرباح المرحلة', 'en' => 'Retained Earnings'],
+            'type' => 'equity',
+            'is_group' => false,
+            'status' => true,
+        ]);
+        \App\Models\AccountMapping::withoutGlobalScopes()
+            ->where('tenant_id', $tenantUnposted->id)
+            ->where('key', 'retained_earnings')
+            ->update(['account_id' => $u3900->id]);
+
+        // --- Branch B: Legacy tenant with 3900 HAVING posted journal lines ---
+        $tenantPosted = Tenant::create([
+            'name' => 'Legacy Posted Tenant',
+            'domain' => 'legacy-posted.test',
+            'status' => 'active',
+        ]);
+        (new StandardCOASeeder())->seedForTenant($tenantPosted->id);
+        $this->artisan('accounts:install-mappings', ['--tenant' => $tenantPosted->id])->assertExitCode(0);
+
+        $p3200 = Account::withoutGlobalScopes()->where('tenant_id', $tenantPosted->id)->where('code', '3200')->firstOrFail();
+        $p3200->update(['name' => ['ar' => 'احتياطيات وأرباح محتجزة', 'en' => 'Reserves']]);
+        $p3900 = Account::withoutGlobalScopes()->create([
+            'tenant_id' => $tenantPosted->id,
+            'parent_id' => $p3200->parent_id,
+            'code' => '3900',
+            'name' => ['ar' => 'الأرباح المرحلة', 'en' => 'Retained Earnings'],
+            'type' => 'equity',
+            'is_group' => false,
+            'status' => true,
+        ]);
+        \App\Models\AccountMapping::withoutGlobalScopes()
+            ->where('tenant_id', $tenantPosted->id)
+            ->where('key', 'retained_earnings')
+            ->update(['account_id' => $p3900->id]);
+
+        $pCash = Account::withoutGlobalScopes()->where('tenant_id', $tenantPosted->id)->where('code', '1101')->firstOrFail();
+        $entry = \App\Models\JournalEntry::withoutGlobalScopes()->create([
+            'tenant_id' => $tenantPosted->id,
+            'date' => '2026-01-31',
+            'reference_no' => 'CLOSE-LEGACY',
+            'description' => 'Legacy close',
+            'type' => 'auto',
+            'user_id' => null,
+        ]);
+        \App\Models\JournalItem::create(['journal_entry_id' => $entry->id, 'account_id' => $pCash->id, 'debit' => 500, 'credit' => 0]);
+        \App\Models\JournalItem::create(['journal_entry_id' => $entry->id, 'account_id' => $p3900->id, 'debit' => 0, 'credit' => 500]);
+
+        // Run the consolidation migration directly on this seeded legacy state
+        $migration = require database_path('migrations/2026_08_11_000000_consolidate_retained_earnings_to_3200.php');
+        $migration->up();
+
+        // Assert Branch A (unposted): 3900 removed, 3200 renamed to الأرباح المرحلة, retained_earnings points to 3200
+        $this->assertNull(Account::withoutGlobalScopes()->where('tenant_id', $tenantUnposted->id)->where('code', '3900')->first());
+        $this->assertSame('الأرباح المرحلة', $u3200->fresh()->getTranslation('name', 'ar', false));
+        $uMapped = \App\Models\AccountMapping::withoutGlobalScopes()
+            ->where('tenant_id', $tenantUnposted->id)
+            ->where('key', 'retained_earnings')
+            ->firstOrFail();
+        $this->assertSame($u3200->id, (int) $uMapped->account_id);
+
+        // Assert Branch B (posted): 3900 kept & renamed distinctly, 3200 renamed to الأرباح المرحلة, mapping stayed on 3900
+        $p3900Fresh = Account::withoutGlobalScopes()->where('tenant_id', $tenantPosted->id)->where('code', '3900')->firstOrFail();
+        $this->assertNotSame('الأرباح المرحلة', $p3900Fresh->getTranslation('name', 'ar', false));
+        $this->assertSame('الأرباح المرحلة', $p3200->fresh()->getTranslation('name', 'ar', false));
+        $pMapped = \App\Models\AccountMapping::withoutGlobalScopes()
+            ->where('tenant_id', $tenantPosted->id)
+            ->where('key', 'retained_earnings')
+            ->firstOrFail();
+        $this->assertSame($p3900->id, (int) $pMapped->account_id);
+
+        // Assert Reset (overwrite: true) does NOT split balances by overwriting posted 3900 -> 3200
+        $resolver = app(\App\Services\AccountResolver::class);
+        $resolver->installDefaultsForTenant($tenantPosted->id, true);
+        $pMappedAfterReset = \App\Models\AccountMapping::withoutGlobalScopes()
+            ->where('tenant_id', $tenantPosted->id)
+            ->where('key', 'retained_earnings')
+            ->firstOrFail();
+        $this->assertSame($p3900->id, (int) $pMappedAfterReset->account_id);
+        $this->assertNotEmpty($resolver->getLastSkippedKeys());
+        $this->assertSame('retained_earnings', $resolver->getLastSkippedKeys()[0]['key']);
     }
 
     public function test_reset_still_overwrites_an_edited_key(): void

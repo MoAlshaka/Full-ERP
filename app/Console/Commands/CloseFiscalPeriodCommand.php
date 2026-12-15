@@ -15,7 +15,7 @@ class CloseFiscalPeriodCommand extends Command
 {
     protected $signature = 'fiscal:close {period : The FiscalPeriod ID to close}';
 
-    protected $description = 'Close an open fiscal period and post a closing entry into Retained Earnings (3900)';
+    protected $description = 'Close an open fiscal period and post a closing entry into Retained Earnings (3200)';
 
     public function handle(AccountResolver $resolver): int
     {
@@ -103,24 +103,15 @@ class CloseFiscalPeriodCommand extends Command
                         ];
                     }
 
-                    $closingEntry = JournalEntry::withoutGlobalScopes()->create([
-                        'tenant_id' => $period->tenant_id,
-                        'date' => $toDate,
-                        'reference_no' => 'CLOSE-' . $period->id,
-                        'description' => "Fiscal Period Closing: {$period->name}",
-                        'type' => 'auto',
-                        'user_id' => Auth::id(),
-                    ]);
-
-                    foreach ($closingLines as $line) {
-                        JournalItem::create([
-                            'journal_entry_id' => $closingEntry->id,
-                            'account_id' => $line['account_id'],
-                            'debit' => $line['debit'],
-                            'credit' => $line['credit'],
-                            'description' => $line['description'],
-                        ]);
-                    }
+                    $closingEntry = \App\Support\TenantContext::runFor((int) $period->tenant_id, function () use ($toDate, $period, $closingLines) {
+                        return app(\App\Services\AccountingService::class)->createEntry(
+                            $toDate,
+                            "Fiscal Period Closing: {$period->name}",
+                            $closingLines,
+                            'CLOSE-' . $period->id,
+                            'auto'
+                        );
+                    });
                 }
 
                 $period->update([

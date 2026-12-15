@@ -307,7 +307,15 @@ class AccountingController extends Controller implements HasMiddleware
     {
         $tenantId = TenantContext::id();
         \Database\Seeders\StandardCOASeeder::seedForTenant($tenantId);
-        app(\App\Services\AccountResolver::class)->installDefaultsForTenant($tenantId, true);
+        $resolver = app(\App\Services\AccountResolver::class);
+        $resolver->installDefaultsForTenant($tenantId, true);
+        $skipped = $resolver->getLastSkippedKeys();
+
+        if (!empty($skipped)) {
+            $list = collect($skipped)->map(fn ($s) => "{$s['key']} ({$s['account_code']})")->implode(', ');
+            return redirect()->route('tenant.accounting.mappings.index')
+                ->with('warning', ___('Default mappings restored, except keys with posted ledger history:') . ' ' . $list);
+        }
 
         return redirect()->route('tenant.accounting.mappings.index')
             ->with('success', ___('Default account mappings installed successfully.'));

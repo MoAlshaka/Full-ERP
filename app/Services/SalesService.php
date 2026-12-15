@@ -490,6 +490,9 @@ class SalesService
                         'description' => ___('VAT on Sale #') . $invoice->invoice_no
                     ];
                 } catch (\App\Exceptions\MissingAccountMappingException $e) {
+                    if (\App\Models\AccountMapping::withoutGlobalScopes()->where('tenant_id', $tenantId)->exists()) {
+                        throw $e;
+                    }
                     $items[0]['credit'] += $taxAmount;
                 }
             }
@@ -707,14 +710,48 @@ class SalesService
 
         $items = [];
 
-        // Debit: Sales Revenue (revenue) - reversing net revenue
-        $revAcc = $resolver->revenue($firstProduct, $warehouseId, $tenantId);
-        $items[] = [
-            'account_id' => $revAcc->id,
-            'debit' => $netRevenue > 0 ? $netRevenue : $return->total_amount,
-            'credit' => 0,
-            'description' => ___('Reverse revenue for Return #') . $return->return_no
-        ];
+        // Debit: Sales Revenue per line (respects product category overrides)
+        $revByAccount = [];
+        $lineTotal = 0.0;
+        foreach ($return->items as $line) {
+            $lineNet = (float) ($line->tax_base ?? $line->subtotal ?? ((float) $line->quantity * (float) $line->unit_price));
+            if ($lineNet <= 0) {
+                continue;
+            }
+            $revAcc = $resolver->revenue($line->product, $warehouseId, $tenantId);
+            $revByAccount[$revAcc->id] = ($revByAccount[$revAcc->id] ?? 0.0) + $lineNet;
+            $lineTotal += $lineNet;
+        }
+
+        $targetNet = $netRevenue > 0 ? $netRevenue : (float) $return->total_amount;
+        if (empty($revByAccount)) {
+            $revAcc = $resolver->revenue($firstProduct, $warehouseId, $tenantId);
+            $revByAccount[$revAcc->id] = $targetNet;
+        } elseif (abs($lineTotal - $targetNet) > 0.0001 && $lineTotal > 0) {
+            $ratio = $targetNet / $lineTotal;
+            $allocated = 0.0;
+            $keys = array_keys($revByAccount);
+            foreach ($keys as $idx => $accId) {
+                if ($idx === count($keys) - 1) {
+                    $revByAccount[$accId] = round($targetNet - $allocated, 3);
+                } else {
+                    $revByAccount[$accId] = round($revByAccount[$accId] * $ratio, 3);
+                    $allocated += $revByAccount[$accId];
+                }
+            }
+        }
+
+        foreach ($revByAccount as $accId => $amount) {
+            if ($amount <= 0) {
+                continue;
+            }
+            $items[] = [
+                'account_id' => $accId,
+                'debit' => $amount,
+                'credit' => 0,
+                'description' => ___('Reverse revenue for Return #') . $return->return_no
+            ];
+        }
 
         if ($taxAmount > 0) {
             try {
@@ -726,7 +763,10 @@ class SalesService
                     'description' => ___('Reverse VAT for Return #') . $return->return_no
                 ];
             } catch (\App\Exceptions\MissingAccountMappingException $e) {
-                $items[0]['debit'] = $return->total_amount;
+                if (\App\Models\AccountMapping::withoutGlobalScopes()->where('tenant_id', $tenantId)->exists()) {
+                    throw $e;
+                }
+                $items[0]['debit'] += $taxAmount;
             }
         }
 
@@ -762,26 +802,48 @@ class SalesService
             'auto'
         );
 
-        // Reverse COGS
-        $totalCost = $this->resolveReturnCost($return);
+        // Reverse COGS per line (respects product category overrides)
+        $originalItems = $return->originalInvoice?->items?->keyBy('product_id');
+        $invByAccount = [];
+        $cogsByAccount = [];
 
-        if ($totalCost > 0) {
+        foreach ($return->items as $line) {
+            if ($originalItems && $originalItems->has($line->product_id)) {
+                $unitCost = (float) $originalItems->get($line->product_id)->cost_price;
+            } else {
+                $prod = $line->product ?? Product::find($line->product_id);
+                $unitCost = $prod ? $this->calculateLineCostPrice($prod, $line->unit_id ?? null) : 0.0;
+            }
+
+            $lineCost = round($unitCost * (float) $line->quantity, 3);
+            if ($lineCost <= 0) {
+                continue;
+            }
+
+            $invAcc = $resolver->inventory($line->product, $warehouseId, $tenantId);
+            $cogsAcc = $resolver->cogs($line->product, $warehouseId, $tenantId);
+            $invByAccount[$invAcc->id] = ($invByAccount[$invAcc->id] ?? 0.0) + $lineCost;
+            $cogsByAccount[$cogsAcc->id] = ($cogsByAccount[$cogsAcc->id] ?? 0.0) + $lineCost;
+        }
+
+        if (!empty($invByAccount)) {
             $cogsItems = [];
-            $invAcc = $resolver->inventory($firstProduct, $warehouseId, $tenantId);
-            $cogsAcc = $resolver->cogs($firstProduct, $warehouseId, $tenantId);
-
-            $cogsItems[] = [
-                'account_id' => $invAcc->id,
-                'debit' => $totalCost,
-                'credit' => 0,
-                'description' => ___('Restore inventory for Return #') . $return->return_no
-            ];
-            $cogsItems[] = [
-                'account_id' => $cogsAcc->id,
-                'debit' => 0,
-                'credit' => $totalCost,
-                'description' => ___('Reverse COGS for Return #') . $return->return_no
-            ];
+            foreach ($invByAccount as $accId => $amount) {
+                $cogsItems[] = [
+                    'account_id' => $accId,
+                    'debit' => round($amount, 3),
+                    'credit' => 0,
+                    'description' => ___('Restore inventory for Return #') . $return->return_no
+                ];
+            }
+            foreach ($cogsByAccount as $accId => $amount) {
+                $cogsItems[] = [
+                    'account_id' => $accId,
+                    'debit' => 0,
+                    'credit' => round($amount, 3),
+                    'description' => ___('Reverse COGS for Return #') . $return->return_no
+                ];
+            }
 
             $this->accountingService->createEntry(
                 $return->date,

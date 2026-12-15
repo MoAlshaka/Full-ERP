@@ -267,7 +267,8 @@ class InventoryService
                     $signedBaseQty,
                     $date,
                     $data['notes'] ?? ___('Stock Adjustment'),
-                    abs((float) $movement->value)
+                    abs((float) $movement->value),
+                    (int) $data['warehouse_id']
                 );
 
                 notifyTenant(
@@ -312,7 +313,8 @@ class InventoryService
                             (float) $difference,
                             $date,
                             ___('Audit Adjustment - Physical count reconcile'),
-                            abs((float) $movement->value)
+                            abs((float) $movement->value),
+                            $warehouseId
                         );
                     }
 
@@ -327,7 +329,7 @@ class InventoryService
     /**
      * Post balanced GL entry for inventory gain/loss adjustments.
      */
-    protected function recordInventoryAdjustmentAccountingEntry(Product $product, float $signedBaseQty, string $date, string $reason, ?float $movementValue = null): void
+    protected function recordInventoryAdjustmentAccountingEntry(Product $product, float $signedBaseQty, string $date, string $reason, ?float $movementValue = null, ?int $warehouseId = null): void
     {
         $amount = $movementValue !== null ? $movementValue : abs($signedBaseQty) * (float) $product->cost_price;
         if ($amount <= 0) {
@@ -341,8 +343,8 @@ class InventoryService
         $tenantId = (int) $product->tenant_id;
 
         try {
-            $inventoryAcc = $resolver->inventory($product, null, $tenantId);
-            $adjustmentAcc = $resolver->inventoryAdjustment($product, null, $tenantId);
+            $inventoryAcc = $resolver->inventory($product, $warehouseId, $tenantId);
+            $adjustmentAcc = $resolver->inventoryAdjustment($product, $warehouseId, $tenantId);
         } catch (\App\Exceptions\MissingAccountMappingException $e) {
             if (\App\Models\AccountMapping::withoutGlobalScopes()->where('tenant_id', $tenantId)->exists()) {
                 throw $e;

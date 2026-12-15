@@ -39,6 +39,19 @@ class AccountResolver
      */
     protected array $cache = [];
 
+    /**
+     * Keys skipped during the most recent installDefaultsForTenant(..., overwrite: true)
+     * because the currently mapped account already has posted journal lines.
+     *
+     * @var array<int, array{key: string, account_code: string, target_code: string}>
+     */
+    protected array $lastSkippedKeys = [];
+
+    public function getLastSkippedKeys(): array
+    {
+        return $this->lastSkippedKeys;
+    }
+
     public function __construct(
         protected AccountingService $accountingService
     ) {}
@@ -136,7 +149,9 @@ class AccountResolver
 
     /**
      * Install default mappings for a tenant from its existing COA codes.
-     * When $overwrite is true, resets existing default mappings back to the standard COA accounts.
+     * When $overwrite is true, resets existing default mappings back to the standard COA accounts
+     * EXCEPT when the currently mapped account is different from the target and already has posted
+     * journal lines (preventing silent balance splits across two accounts).
      * Returns the number of inserted or updated mapping rows.
      */
     public function installDefaultsForTenant(int $tenantId, bool $overwrite = false): int
@@ -144,19 +159,19 @@ class AccountResolver
         \Database\Seeders\StandardCOASeeder::ensureVatAccountsForTenant($tenantId);
 
         $affected = 0;
+        $this->lastSkippedKeys = [];
 
         foreach (self::DEFAULT_LEGACY_CODES as $key => $codes) {
             $scopeHash = AccountMapping::makeScopeHash($key, null, null);
 
-            if (!$overwrite) {
-                $exists = AccountMapping::withoutGlobalScopes()
-                    ->where('tenant_id', $tenantId)
-                    ->where('scope_hash', $scopeHash)
-                    ->exists();
+            $existing = AccountMapping::withoutGlobalScopes()
+                ->with('account')
+                ->where('tenant_id', $tenantId)
+                ->where('scope_hash', $scopeHash)
+                ->first();
 
-                if ($exists) {
-                    continue;
-                }
+            if ($existing && !$overwrite) {
+                continue;
             }
 
             $account = null;
@@ -167,21 +182,39 @@ class AccountResolver
                 }
             }
 
-            if ($account) {
-                AccountMapping::withoutGlobalScopes()->updateOrCreate(
-                    [
-                        'tenant_id' => $tenantId,
-                        'scope_hash' => $scopeHash,
-                    ],
-                    [
-                        'key' => $key,
-                        'product_category_id' => null,
-                        'warehouse_id' => null,
-                        'account_id' => $account->id,
-                    ]
-                );
-                $affected++;
+            if (!$account) {
+                continue;
             }
+
+            // Safety guard: never overwrite a mapping whose currently mapped account already has posted journal lines
+            if ($existing && (int) $existing->account_id !== (int) $account->id) {
+                $hasPostings = \Illuminate\Support\Facades\DB::table('journal_items')
+                    ->where('account_id', $existing->account_id)
+                    ->exists();
+
+                if ($hasPostings) {
+                    $this->lastSkippedKeys[] = [
+                        'key' => $key,
+                        'account_code' => (string) ($existing->account?->code ?? $existing->account_id),
+                        'target_code' => (string) $account->code,
+                    ];
+                    continue;
+                }
+            }
+
+            AccountMapping::withoutGlobalScopes()->updateOrCreate(
+                [
+                    'tenant_id' => $tenantId,
+                    'scope_hash' => $scopeHash,
+                ],
+                [
+                    'key' => $key,
+                    'product_category_id' => null,
+                    'warehouse_id' => null,
+                    'account_id' => $account->id,
+                ]
+            );
+            $affected++;
         }
 
         $this->clearCache($tenantId);

@@ -172,17 +172,52 @@ class PurchaseService
         $warehouseId = $invoice->warehouse_id ? (int) $invoice->warehouse_id : null;
         $firstProduct = $invoice->items->first()?->product;
 
+        $invoice->loadMissing('items.product');
         $items = [];
         $taxAmount = (float) $invoice->tax_amount;
         $netInventory = (float) $invoice->total_amount - $taxAmount;
 
-        $inventoryAcc = $resolver->inventory($firstProduct, $warehouseId, $tenantId);
-        $items[] = [
-            'account_id' => $inventoryAcc->id,
-            'debit' => $netInventory,
-            'credit' => 0,
-            'description' => ___('Stock increase from Purchase #') . $invoice->reference_no
-        ];
+        // Resolve inventory account per line (respects product category overrides)
+        $invByAccount = [];
+        $lineSum = 0.0;
+        foreach ($invoice->items as $line) {
+            $lineAmt = (float) ($line->tax_base ?? $line->subtotal ?? ((float) $line->quantity * (float) $line->cost_price));
+            if ($lineAmt <= 0) {
+                continue;
+            }
+            $invAcc = $resolver->inventory($line->product, $warehouseId, $tenantId);
+            $invByAccount[$invAcc->id] = ($invByAccount[$invAcc->id] ?? 0.0) + $lineAmt;
+            $lineSum += $lineAmt;
+        }
+
+        if (empty($invByAccount)) {
+            $inventoryAcc = $resolver->inventory($firstProduct, $warehouseId, $tenantId);
+            $invByAccount[$inventoryAcc->id] = $netInventory;
+        } elseif (abs($lineSum - $netInventory) > 0.0001 && $lineSum > 0) {
+            $ratio = $netInventory / $lineSum;
+            $allocated = 0.0;
+            $keys = array_keys($invByAccount);
+            foreach ($keys as $idx => $accId) {
+                if ($idx === count($keys) - 1) {
+                    $invByAccount[$accId] = round($netInventory - $allocated, 3);
+                } else {
+                    $invByAccount[$accId] = round($invByAccount[$accId] * $ratio, 3);
+                    $allocated += $invByAccount[$accId];
+                }
+            }
+        }
+
+        foreach ($invByAccount as $accId => $amount) {
+            if ($amount <= 0) {
+                continue;
+            }
+            $items[] = [
+                'account_id' => $accId,
+                'debit' => $amount,
+                'credit' => 0,
+                'description' => ___('Stock increase from Purchase #') . $invoice->reference_no
+            ];
+        }
 
         if ($taxAmount > 0) {
             \Database\Seeders\StandardCOASeeder::ensureVatAccountsForTenant($invoice->tenant_id);
@@ -197,7 +232,10 @@ class PurchaseService
                     'description' => ___('VAT on Purchase #') . $invoice->reference_no
                 ];
             } catch (\App\Exceptions\MissingAccountMappingException $e) {
-                $items[0]['debit'] = $invoice->total_amount;
+                if (\App\Models\AccountMapping::withoutGlobalScopes()->where('tenant_id', $tenantId)->exists()) {
+                    throw $e;
+                }
+                $items[0]['debit'] += $taxAmount;
             }
         }
 
@@ -467,13 +505,49 @@ class PurchaseService
             'description' => ___('Purchase Return #') . $return->return_no
         ];
 
-        $inventoryAcc = $resolver->inventory($firstProduct, $warehouseId, $tenantId);
-        $items[] = [
-            'account_id' => $inventoryAcc->id,
-            'debit' => 0,
-            'credit' => $netAmount > 0 ? $netAmount : $return->total_amount,
-            'description' => ___('Stock decrease from Return #') . $return->return_no
-        ];
+        $return->loadMissing('items.product');
+        $invByAccount = [];
+        $lineSum = 0.0;
+        $targetNet = $netAmount > 0 ? $netAmount : (float) $return->total_amount;
+
+        foreach ($return->items as $line) {
+            $lineAmt = (float) ($line->tax_base ?? $line->subtotal ?? ((float) $line->quantity * (float) $line->cost_price));
+            if ($lineAmt <= 0) {
+                continue;
+            }
+            $invAcc = $resolver->inventory($line->product, $warehouseId, $tenantId);
+            $invByAccount[$invAcc->id] = ($invByAccount[$invAcc->id] ?? 0.0) + $lineAmt;
+            $lineSum += $lineAmt;
+        }
+
+        if (empty($invByAccount)) {
+            $inventoryAcc = $resolver->inventory($firstProduct, $warehouseId, $tenantId);
+            $invByAccount[$inventoryAcc->id] = $targetNet;
+        } elseif (abs($lineSum - $targetNet) > 0.0001 && $lineSum > 0) {
+            $ratio = $targetNet / $lineSum;
+            $allocated = 0.0;
+            $keys = array_keys($invByAccount);
+            foreach ($keys as $idx => $accId) {
+                if ($idx === count($keys) - 1) {
+                    $invByAccount[$accId] = round($targetNet - $allocated, 3);
+                } else {
+                    $invByAccount[$accId] = round($invByAccount[$accId] * $ratio, 3);
+                    $allocated += $invByAccount[$accId];
+                }
+            }
+        }
+
+        foreach ($invByAccount as $accId => $amount) {
+            if ($amount <= 0) {
+                continue;
+            }
+            $items[] = [
+                'account_id' => $accId,
+                'debit' => 0,
+                'credit' => $amount,
+                'description' => ___('Stock decrease from Return #') . $return->return_no
+            ];
+        }
 
         if ($taxAmount > 0) {
             try {
@@ -485,7 +559,10 @@ class PurchaseService
                     'description' => ___('Reverse VAT on Purchase Return #') . $return->return_no
                 ];
             } catch (\App\Exceptions\MissingAccountMappingException $e) {
-                $items[1]['credit'] = $return->total_amount;
+                if (\App\Models\AccountMapping::withoutGlobalScopes()->where('tenant_id', $tenantId)->exists()) {
+                    throw $e;
+                }
+                $items[1]['credit'] += $taxAmount;
             }
         }
 

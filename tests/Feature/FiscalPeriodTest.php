@@ -104,7 +104,7 @@ class FiscalPeriodTest extends TestCase
             $this->assertEqualsWithDelta(0.0, $credit - $debit, 0.001, "Account {$acc->code} not zeroed after close");
         }
 
-        // Retained earnings 3900 holds net income = 1000 - 400 - 150 = 450
+        // Retained earnings 3200 holds net income = 1000 - 400 - 150 = 450
         $reCredit = (float) JournalItem::where('account_id', $retained->id)->sum('credit');
         $reDebit = (float) JournalItem::where('account_id', $retained->id)->sum('debit');
         $this->assertEqualsWithDelta(450.0, $reCredit - $reDebit, 0.001);

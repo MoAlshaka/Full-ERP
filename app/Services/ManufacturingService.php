@@ -241,50 +241,88 @@ class ManufacturingService
         $rawAcc = $resolver->inventoryRaw($order->product, $warehouseId, $tenantId);
         $finishedAcc = $resolver->inventoryFinished($order->product, $warehouseId, $tenantId);
 
-        $items = [
-            // Stage 1: Issue raw materials + absorb labor into WIP
-            [
+        $items = [];
+
+        if ($rawAcc->id === $finishedAcc->id) {
+            // Unified inventory account (e.g. both raw & finished mapped to 1104):
+            // Never debit and credit the same inventory account in one entry;
+            // capitalize only the value-added labor cost through WIP (1106) into Inventory (1104).
+            if ($laborCost <= 0) {
+                return;
+            }
+
+            $laborCreditAcc = $resolver->laborAbsorption($order->product, $warehouseId, $tenantId);
+            $roundedLabor = round($laborCost, 3);
+
+            $items = [
+                [
+                    'account_id' => $wipAcc->id,
+                    'debit' => $roundedLabor,
+                    'credit' => 0,
+                    'description' => ___('WIP labor capitalized for Production Order #') . $order->order_no,
+                ],
+                [
+                    'account_id' => $laborCreditAcc->id,
+                    'debit' => 0,
+                    'credit' => $roundedLabor,
+                    'description' => ___('Direct labor absorbed for Production Order #') . $order->order_no,
+                ],
+                [
+                    'account_id' => $finishedAcc->id,
+                    'debit' => $roundedLabor,
+                    'credit' => 0,
+                    'description' => ___('Finished goods labor capitalized for Production Order #') . $order->order_no,
+                ],
+                [
+                    'account_id' => $wipAcc->id,
+                    'debit' => 0,
+                    'credit' => $roundedLabor,
+                    'description' => ___('WIP cleared to Finished Goods for Production Order #') . $order->order_no,
+                ],
+            ];
+        } else {
+            // Separate Raw Materials & Finished Goods accounts: full two-stage WIP posting
+            $items[] = [
                 'account_id' => $wipAcc->id,
                 'debit' => $totalCost,
                 'credit' => 0,
                 'description' => ___('WIP capitalized for Production Order #') . $order->order_no,
-            ],
-        ];
+            ];
 
-        if ($materialCost > 0) {
+            if ($materialCost > 0) {
+                $items[] = [
+                    'account_id' => $rawAcc->id,
+                    'debit' => 0,
+                    'credit' => round($materialCost, 3),
+                    'description' => ___('Raw materials consumed for Production Order #') . $order->order_no,
+                ];
+            }
+
+            if ($laborCost > 0) {
+                // Strictly resolve labor_absorption (2103); never fall back to 1101 cash
+                $laborCreditAcc = $resolver->laborAbsorption($order->product, $warehouseId, $tenantId);
+
+                $items[] = [
+                    'account_id' => $laborCreditAcc->id,
+                    'debit' => 0,
+                    'credit' => round($laborCost, 3),
+                    'description' => ___('Direct labor absorbed for Production Order #') . $order->order_no,
+                ];
+            }
+
             $items[] = [
-                'account_id' => $rawAcc->id,
+                'account_id' => $finishedAcc->id,
+                'debit' => $totalCost,
+                'credit' => 0,
+                'description' => ___('Finished goods received from Production Order #') . $order->order_no,
+            ];
+            $items[] = [
+                'account_id' => $wipAcc->id,
                 'debit' => 0,
-                'credit' => round($materialCost, 3),
-                'description' => ___('Raw materials consumed for Production Order #') . $order->order_no,
+                'credit' => $totalCost,
+                'description' => ___('WIP cleared to Finished Goods for Production Order #') . $order->order_no,
             ];
         }
-
-        if ($laborCost > 0) {
-            // Strictly resolve labor_absorption (2103); never fall back to 1101 cash
-            $laborCreditAcc = $resolver->laborAbsorption($order->product, $warehouseId, $tenantId);
-
-            $items[] = [
-                'account_id' => $laborCreditAcc->id,
-                'debit' => 0,
-                'credit' => round($laborCost, 3),
-                'description' => ___('Direct labor absorbed for Production Order #') . $order->order_no,
-            ];
-        }
-
-        // Stage 2: Transfer completed WIP into Finished Goods
-        $items[] = [
-            'account_id' => $finishedAcc->id,
-            'debit' => $totalCost,
-            'credit' => 0,
-            'description' => ___('Finished goods received from Production Order #') . $order->order_no,
-        ];
-        $items[] = [
-            'account_id' => $wipAcc->id,
-            'debit' => 0,
-            'credit' => $totalCost,
-            'description' => ___('WIP cleared to Finished Goods for Production Order #') . $order->order_no,
-        ];
 
         $this->accountingService->createEntry(
             $postingDate,

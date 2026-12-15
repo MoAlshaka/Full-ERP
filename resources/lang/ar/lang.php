@@ -2281,4 +2281,5 @@ return array (
   'view_profile' => 'عرض الملف الشخصي',
   'edit_profile' => 'تعديل الملف الشخصي',
   'view_notifications' => 'عرض الإشعارات',
+  'default_mappings_restored_except_keys_with_posted_ledger_history' => 'تم استعادة الربط الافتراضي، باستثناء المفاتيح المرتبطة بحسابات عليها قيود مرحّلة:',
 );

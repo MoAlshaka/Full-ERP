@@ -25,24 +25,66 @@ class VerifyAccountMappingsCommand extends Command
         $hasErrors = false;
 
         foreach ($tenants as $tenant) {
-            $existingHashes = AccountMapping::withoutGlobalScopes()
+            $mappingsByHash = AccountMapping::withoutGlobalScopes()
+                ->with('account')
                 ->where('tenant_id', $tenant->id)
                 ->whereHas('account')
-                ->pluck('scope_hash')
-                ->flip();
+                ->get()
+                ->keyBy('scope_hash');
 
             $missing = [];
+            $drifted = [];
             foreach ($requiredKeys as $key) {
                 $defaultHash = AccountMapping::makeScopeHash($key, null, null);
-                if (!$existingHashes->has($defaultHash)) {
+                $mapping = $mappingsByHash->get($defaultHash);
+                if (!$mapping) {
                     $missing[] = $key;
+                    continue;
+                }
+
+                $expectedCodes = AccountResolver::DEFAULT_LEGACY_CODES[$key] ?? [];
+                $actualCode = (string) ($mapping->account?->code ?? '');
+                if (!empty($expectedCodes) && !in_array($actualCode, $expectedCodes, true)) {
+                    $drifted[] = "{$key}={$actualCode} (default: {$expectedCodes[0]})";
+                }
+            }
+
+            // Detect duplicate active postable account names (Arabic or English) within the tenant
+            $activeAccounts = \App\Models\Account::withoutGlobalScopes()
+                ->where('tenant_id', $tenant->id)
+                ->where('is_group', false)
+                ->where('status', true)
+                ->get();
+
+            $duplicateNames = [];
+            foreach (['ar', 'en'] as $locale) {
+                $byName = [];
+                foreach ($activeAccounts as $acc) {
+                    $label = trim((string) $acc->getTranslation('name', $locale, false));
+                    if ($label === '') {
+                        continue;
+                    }
+                    $byName[$label][] = $acc->code;
+                }
+                foreach ($byName as $label => $codes) {
+                    if (count($codes) > 1) {
+                        $duplicateNames[] = "[{$locale}] {$label} (" . implode(', ', $codes) . ")";
+                    }
                 }
             }
 
             if (!empty($missing)) {
                 $hasErrors = true;
                 $this->error("Tenant #{$tenant->id} ({$tenant->name}) is missing mappings: " . implode(', ', $missing));
-            } else {
+            }
+            if (!empty($duplicateNames)) {
+                $hasErrors = true;
+                $this->error("Tenant #{$tenant->id} ({$tenant->name}) has duplicate active account names: " . implode('; ', $duplicateNames));
+            }
+            if (!empty($drifted)) {
+                $this->warn("Tenant #{$tenant->id} ({$tenant->name}) custom/drifted mappings: " . implode(', ', $drifted));
+            }
+            if (empty($missing) && empty($duplicateNames)) {
                 $this->info("Tenant #{$tenant->id} ({$tenant->name}): OK");
             }
         }
