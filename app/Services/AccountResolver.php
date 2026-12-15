@@ -27,9 +27,9 @@ class AccountResolver
         'expense_default' => ['6300', '6200', '6100'],
         'labor_absorption' => ['2103'],
         'inventory_wip' => ['1106'],
-        'inventory_raw' => ['1107', '1104'],
+        'inventory_raw' => ['1104'],
         'inventory_finished' => ['1104'],
-        'retained_earnings' => ['3900', '3200'],
+        'retained_earnings' => ['3200'],
     ];
 
     /**

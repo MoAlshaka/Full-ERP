@@ -128,8 +128,46 @@ class AccountingAndAgingHttpTest extends TestCase
             'mappings' => ['revenue' => $revAcc->id],
         ]);
         $post->assertRedirect();
+    }
 
-        // Change inventory_adjustment to 5101, then verify install-defaults resets it back to 5102
+    public function test_reset_is_a_noop_on_fresh_seeded_tenant(): void
+    {
+        $before = \App\Models\AccountMapping::withoutGlobalScopes()
+            ->where('tenant_id', $this->tenant->id)
+            ->whereNull('product_category_id')
+            ->whereNull('warehouse_id')
+            ->orderBy('key')
+            ->pluck('account_id', 'key')
+            ->all();
+
+        $this->assertCount(16, $before);
+
+        $this->post(route('tenant.accounting.mappings.install-defaults'))->assertRedirect();
+
+        $after = \App\Models\AccountMapping::withoutGlobalScopes()
+            ->where('tenant_id', $this->tenant->id)
+            ->whereNull('product_category_id')
+            ->whereNull('warehouse_id')
+            ->orderBy('key')
+            ->pluck('account_id', 'key')
+            ->all();
+
+        $this->assertSame($before, $after, 'Resetting a fresh seeded tenant must not change any mapping');
+    }
+
+    public function test_only_one_active_retained_earnings_account_exists(): void
+    {
+        $retainedAccounts = Account::where('tenant_id', $this->tenant->id)
+            ->where('status', true)
+            ->get()
+            ->filter(fn (Account $a) => $a->getTranslation('name', 'ar', false) === 'الأرباح المرحلة');
+
+        $this->assertCount(1, $retainedAccounts);
+        $this->assertSame('3200', $retainedAccounts->first()->code);
+    }
+
+    public function test_reset_still_overwrites_an_edited_key(): void
+    {
         $acc5101 = Account::where('tenant_id', $this->tenant->id)->where('code', '5101')->firstOrFail();
         $acc5102 = Account::where('tenant_id', $this->tenant->id)->where('code', '5102')->firstOrFail();
 

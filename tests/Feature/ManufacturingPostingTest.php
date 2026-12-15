@@ -167,6 +167,22 @@ class ManufacturingPostingTest extends TestCase
 
     public function test_production_entry_balances_and_uses_wip(): void
     {
+        // Configure inventory_raw to 1107 to verify distinct raw materials vs finished goods posting
+        $acc1107 = Account::where('tenant_id', $this->tenant->id)->where('code', '1107')->firstOrFail();
+        AccountMapping::withoutGlobalScopes()->updateOrCreate(
+            [
+                'tenant_id' => $this->tenant->id,
+                'scope_hash' => AccountMapping::makeScopeHash('inventory_raw', null, null),
+            ],
+            [
+                'key' => 'inventory_raw',
+                'product_category_id' => null,
+                'warehouse_id' => null,
+                'account_id' => $acc1107->id,
+            ]
+        );
+        app(AccountResolver::class)->clearCache($this->tenant->id);
+
         $this->inv->adjustStock($this->raw->id, $this->warehouse->id, 50, 'purchase', 'Init', null, null, 12.0);
 
         $order = $this->mfg->createProductionOrder([

@@ -62,7 +62,7 @@ class FiscalPeriodTest extends TestCase
         $revenue = $this->acc('4100');
         $cogs = $this->acc('5100');
         $expense = $this->acc('6200');
-        $retained = $this->acc('3900');
+        $retained = $this->acc('3200');
 
         // Revenue 1000
         $this->accounting->createEntry('2026-01-10', 'Jan Sale', [
@@ -130,7 +130,7 @@ class FiscalPeriodTest extends TestCase
         $cash = $this->acc('1101');
         $revenue = $this->acc('4100');
         $expense = $this->acc('6200');
-        $retained = $this->acc('3900');
+        $retained = $this->acc('3200');
 
         // Period 1 net income = 500 - 100 = 400
         $this->accounting->createEntry('2026-01-15', 'P1 Rev', [
