@@ -286,4 +286,34 @@ class ArSubledgerReconciliationTest extends TestCase
         $this->artisan('ar:reconcile', ['--tenant' => $this->tenant->id, '--as-of' => '2026-06-30'])
             ->assertExitCode(0);
     }
+
+    public function test_manual_journal_blocks_direct_posting_to_ar_and_ap_control_accounts(): void
+    {
+        $accounting = app(AccountingService::class);
+        $cashAcc = Account::where('tenant_id', $this->tenant->id)->where('code', '1101')->firstOrFail();
+        $arAcc = Account::where('tenant_id', $this->tenant->id)->where('code', '1103')->firstOrFail();
+        $apAcc = Account::where('tenant_id', $this->tenant->id)->where('code', '2101')->firstOrFail();
+        $expAcc = Account::where('tenant_id', $this->tenant->id)->where('code', '6300')->firstOrFail();
+
+        $arError = $accounting->validateManualJournalLines([
+            ['account_id' => $arAcc->id, 'debit' => 100, 'credit' => 0],
+            ['account_id' => $cashAcc->id, 'debit' => 0, 'credit' => 100],
+        ]);
+        $this->assertNotNull($arError);
+        $this->assertStringContainsString('1103', $arError);
+
+        $apError = $accounting->validateManualJournalLines([
+            ['account_id' => $expAcc->id, 'debit' => 25, 'credit' => 0],
+            ['account_id' => $apAcc->id, 'debit' => 0, 'credit' => 25],
+        ]);
+        $this->assertNotNull($apError);
+        $this->assertStringContainsString('2101', $apError);
+
+        // Normal non-control manual entry still passes validation
+        $ok = $accounting->validateManualJournalLines([
+            ['account_id' => $expAcc->id, 'debit' => 50, 'credit' => 0],
+            ['account_id' => $cashAcc->id, 'debit' => 0, 'credit' => 50],
+        ]);
+        $this->assertNull($ok);
+    }
 }

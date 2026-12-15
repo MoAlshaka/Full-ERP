@@ -85,6 +85,24 @@ class AccountingService
             return ___('Unbalanced entry: Total Debit') . " ({$totalDebit}) ≠ " . ___('Total Credit') . " ({$totalCredit})";
         }
 
+        $tenantId = TenantContext::optional();
+        $controlAccountIds = [];
+        if ($tenantId) {
+            $resolver = app(AccountResolver::class);
+            foreach (['ar', 'ap'] as $key) {
+                try {
+                    $controlAccountIds[] = (int) $resolver->resolve($key, null, null, $tenantId)->id;
+                } catch (\Throwable $e) {
+                    // Fallback handled by code check below
+                }
+            }
+        }
+
+        $lineAccountIds = collect($lines)->pluck('account_id')->filter()->map(fn ($id) => (int) $id)->unique()->all();
+        $accountsById = !empty($lineAccountIds)
+            ? Account::withoutGlobalScopes()->whereIn('id', $lineAccountIds)->get()->keyBy('id')
+            : collect();
+
         foreach ($lines as $index => $line) {
             $debit = floatval($line['debit'] ?? 0);
             $credit = floatval($line['credit'] ?? 0);
@@ -95,6 +113,16 @@ class AccountingService
 
             if ($debit > 0 && $credit > 0) {
                 return ___('Line') . ' ' . ($index + 1) . ': ' . ___('A line cannot have both Debit and Credit.');
+            }
+
+            $accId = (int) ($line['account_id'] ?? 0);
+            $acc = $accountsById->get($accId);
+            $isControl = in_array($accId, $controlAccountIds, true)
+                || ($acc && in_array((string) $acc->code, ['1103', '2101'], true));
+
+            if ($isControl) {
+                $code = $acc ? $acc->code : (string) $accId;
+                return ___('Line') . ' ' . ($index + 1) . ': ' . ___('Manual posting to AR/AP control accounts is not allowed:') . " ({$code}). " . ___('Use invoices, returns, or vouchers to keep subledgers reconciled.');
             }
         }
 
