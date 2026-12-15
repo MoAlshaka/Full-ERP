@@ -56,20 +56,12 @@ class ProductController extends Controller implements HasMiddleware
 
         $products = $query->latest()->paginate(10)->withQueryString();
 
-        // Data for modals - cached for performance
+        // Data for modals (loaded directly so newly created warehouses/categories/brands/units appear immediately)
         $tenantId = TenantContext::id();
-        $categories = cache()->remember("categories_{$tenantId}", 300, function () use ($tenantId) {
-            return Category::where('tenant_id', $tenantId)->get();
-        });
-        $brands = cache()->remember("brands_{$tenantId}", 300, function () use ($tenantId) {
-            return Brand::where('tenant_id', $tenantId)->get();
-        });
-        $warehouses = cache()->remember("warehouses_{$tenantId}", 300, function () use ($tenantId) {
-            return Warehouse::where('tenant_id', $tenantId)->get();
-        });
-        $units = cache()->remember("units_active_{$tenantId}", 300, function () use ($tenantId) {
-            return \App\Models\Unit::where('tenant_id', $tenantId)->where('status', 1)->get();
-        });
+        $categories = Category::where('tenant_id', $tenantId)->get();
+        $brands = Brand::where('tenant_id', $tenantId)->get();
+        $warehouses = Warehouse::where('tenant_id', $tenantId)->get();
+        $units = \App\Models\Unit::where('tenant_id', $tenantId)->where('status', 1)->get();
 
         return view('tenant.products.index', compact('products', 'categories', 'brands', 'warehouses', 'units'));
     }

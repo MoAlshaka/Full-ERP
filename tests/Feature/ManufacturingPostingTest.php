@@ -140,8 +140,10 @@ class ManufacturingPostingTest extends TestCase
 
         $this->mfg->completeOrder($order);
 
-        $entry = JournalEntry::with('items.account')->where('reference_no', 'PO-NOCASH-1')->firstOrFail();
-        $touchedCodes = $entry->items->map(fn ($i) => $i->account->code)->all();
+        $entries = JournalEntry::with('items.account')
+            ->whereIn('reference_no', ['PO-NOCASH-1-WIP', 'PO-NOCASH-1'])
+            ->get();
+        $touchedCodes = $entries->flatMap->items->map(fn ($i) => $i->account->code)->all();
         $this->assertNotContains('1101', $touchedCodes);
         $this->assertContains('2103', $touchedCodes);
 
@@ -196,22 +198,25 @@ class ManufacturingPostingTest extends TestCase
 
         $this->mfg->completeOrder($order);
 
-        $entry = JournalEntry::with('items.account')->where('reference_no', 'PO-WIP-1')->firstOrFail();
-        $this->assertSame('2026-05-05', substr((string) $entry->date, 0, 10));
+        $wipEntry = JournalEntry::with('items.account')->where('reference_no', 'PO-WIP-1-WIP')->firstOrFail();
+        $finishEntry = JournalEntry::with('items.account')->where('reference_no', 'PO-WIP-1')->firstOrFail();
+        $this->assertSame('2026-05-05', substr((string) $wipEntry->date, 0, 10));
+        $this->assertSame('2026-05-05', substr((string) $finishEntry->date, 0, 10));
 
-        $totalDebit = (float) $entry->items->sum('debit');
-        $totalCredit = (float) $entry->items->sum('credit');
-        $this->assertEqualsWithDelta($totalDebit, $totalCredit, 0.001);
+        // Both entries are individually balanced
+        $this->assertEqualsWithDelta((float) $wipEntry->items->sum('debit'), (float) $wipEntry->items->sum('credit'), 0.001);
+        $this->assertEqualsWithDelta((float) $finishEntry->items->sum('debit'), (float) $finishEntry->items->sum('credit'), 0.001);
 
-        // 1106 WIP appears on both debit and credit sides
-        $wipDebits = $entry->items->filter(fn ($i) => $i->account->code === '1106' && (float) $i->debit > 0);
-        $wipCredits = $entry->items->filter(fn ($i) => $i->account->code === '1106' && (float) $i->credit > 0);
+        // 1106 WIP debited on issue and credited on completion (nets to 0)
+        $wipDebits = $wipEntry->items->filter(fn ($i) => $i->account->code === '1106' && (float) $i->debit > 0);
+        $wipCredits = $finishEntry->items->filter(fn ($i) => $i->account->code === '1106' && (float) $i->credit > 0);
         $this->assertGreaterThan(0, $wipDebits->count());
         $this->assertGreaterThan(0, $wipCredits->count());
+        $this->assertEqualsWithDelta((float) $wipDebits->sum('debit'), (float) $wipCredits->sum('credit'), 0.001);
 
         // Raw materials (1107) credited and Finished goods (1104) debited are distinct accounts
-        $rawCredit = $entry->items->first(fn ($i) => $i->account->code === '1107' && (float) $i->credit > 0);
-        $finDebit = $entry->items->first(fn ($i) => $i->account->code === '1104' && (float) $i->debit > 0);
+        $rawCredit = $wipEntry->items->first(fn ($i) => $i->account->code === '1107' && (float) $i->credit > 0);
+        $finDebit = $finishEntry->items->first(fn ($i) => $i->account->code === '1104' && (float) $i->debit > 0);
         $this->assertNotNull($rawCredit);
         $this->assertNotNull($finDebit);
         $this->assertNotSame($rawCredit->account_id, $finDebit->account_id);
@@ -221,29 +226,32 @@ class ManufacturingPostingTest extends TestCase
     {
         $this->inv->adjustStock($this->raw->id, $this->warehouse->id, 50, 'purchase', 'Init', null, null, 12.0);
 
-        $order = $this->mfg->createProductionOrder([
-            'order_no' => 'PO-DEFAULT-WIP-1',
+        // Zero-labor production order MUST still post raw material consumption and finished goods receipt via WIP
+        $zeroLabor = $this->mfg->createProductionOrder([
+            'order_no' => 'PO-ZERO-LABOR-1',
             'production_date' => '2026-05-06',
             'product_id' => $this->finished->id,
             'warehouse_id' => $this->warehouse->id,
-            'quantity' => 5,
-            'labor_cost_per_unit' => 6,
+            'quantity' => 1,
+            'labor_cost_per_unit' => 0,
         ], $this->tenant->id);
 
-        $this->mfg->completeOrder($order);
+        $this->mfg->completeOrder($zeroLabor);
 
-        $entry = JournalEntry::with('items.account')->where('reference_no', 'PO-DEFAULT-WIP-1')->firstOrFail();
+        $wipEntry = JournalEntry::with('items.account')->where('reference_no', 'PO-ZERO-LABOR-1-WIP')->firstOrFail();
+        $finishEntry = JournalEntry::with('items.account')->where('reference_no', 'PO-ZERO-LABOR-1')->firstOrFail();
 
-        $totalDebit = (float) $entry->items->sum('debit');
-        $totalCredit = (float) $entry->items->sum('credit');
-        $this->assertGreaterThan(0, $totalDebit);
-        $this->assertEqualsWithDelta($totalDebit, $totalCredit, 0.001);
+        // 2 raw units @ 12 = 24
+        $this->assertEqualsWithDelta(24.0, (float) $wipEntry->items->sum('debit'), 0.001);
+        $this->assertEqualsWithDelta(24.0, (float) $wipEntry->items->sum('credit'), 0.001);
+        $this->assertEqualsWithDelta(24.0, (float) $finishEntry->items->sum('debit'), 0.001);
+        $this->assertEqualsWithDelta(24.0, (float) $finishEntry->items->sum('credit'), 0.001);
 
-        // Under shipped defaults (inventory_raw = 1104, inventory_finished = 1104), 1104 must NOT be both debited and credited in the same entry
-        $inv1104Debits = $entry->items->filter(fn ($i) => $i->account->code === '1104' && (float) $i->debit > 0);
-        $inv1104Credits = $entry->items->filter(fn ($i) => $i->account->code === '1104' && (float) $i->credit > 0);
-        $this->assertGreaterThan(0, $inv1104Debits->count());
-        $this->assertCount(0, $inv1104Credits);
+        // Neither single entry both debits and credits 1104
+        $this->assertCount(0, $wipEntry->items->filter(fn ($i) => $i->account->code === '1104' && (float) $i->debit > 0));
+        $this->assertCount(1, $wipEntry->items->filter(fn ($i) => $i->account->code === '1104' && (float) $i->credit > 0));
+        $this->assertCount(1, $finishEntry->items->filter(fn ($i) => $i->account->code === '1104' && (float) $i->debit > 0));
+        $this->assertCount(0, $finishEntry->items->filter(fn ($i) => $i->account->code === '1104' && (float) $i->credit > 0));
     }
 
     public function test_partial_production_values_only_what_was_produced(): void

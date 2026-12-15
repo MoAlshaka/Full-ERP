@@ -2282,4 +2282,13 @@ return array (
   'edit_profile' => 'تعديل الملف الشخصي',
   'view_notifications' => 'عرض الإشعارات',
   'default_mappings_restored_except_keys_with_posted_ledger_history' => 'تم استعادة الربط الافتراضي، باستثناء المفاتيح المرتبطة بحسابات عليها قيود مرحّلة:',
+  'insufficient_component_stock_for_product' => 'كمية الخامة غير كافية للمنتج:',
+  'available' => 'المتاح:',
+  'required' => 'المطلوب:',
+  'production_order_wip' => 'صرف خامات وتحميل عمالة لأمر الإنتاج #',
+  'wip_capitalized_for_production_order' => 'تحميل الإنتاج تحت التشغيل لأمر الإنتاج #',
+  'raw_materials_consumed_for_production_order' => 'استهلاك مواد خام لأمر الإنتاج #',
+  'direct_labor_absorbed_for_production_order' => 'تحميل عمالة مباشرة لأمر الإنتاج #',
+  'finished_goods_received_from_production_order' => 'استلام إنتاج تام من أمر الإنتاج #',
+  'wip_cleared_to_finished_goods_for_production_order' => 'إقفال الإنتاج تحت التشغيل في الإنتاج التام لأمر الإنتاج #',
 );

@@ -268,7 +268,8 @@ class InventoryService
                     $date,
                     $data['notes'] ?? ___('Stock Adjustment'),
                     abs((float) $movement->value),
-                    (int) $data['warehouse_id']
+                    (int) $data['warehouse_id'],
+                    $movementType
                 );
 
                 notifyTenant(
@@ -329,7 +330,7 @@ class InventoryService
     /**
      * Post balanced GL entry for inventory gain/loss adjustments.
      */
-    protected function recordInventoryAdjustmentAccountingEntry(Product $product, float $signedBaseQty, string $date, string $reason, ?float $movementValue = null, ?int $warehouseId = null): void
+    protected function recordInventoryAdjustmentAccountingEntry(Product $product, float $signedBaseQty, string $date, string $reason, ?float $movementValue = null, ?int $warehouseId = null, string $movementType = 'adjustment'): void
     {
         $amount = $movementValue !== null ? $movementValue : abs($signedBaseQty) * (float) $product->cost_price;
         if ($amount <= 0) {
@@ -344,7 +345,16 @@ class InventoryService
 
         try {
             $inventoryAcc = $resolver->inventory($product, $warehouseId, $tenantId);
-            $adjustmentAcc = $resolver->inventoryAdjustment($product, $warehouseId, $tenantId);
+            if ($movementType === 'opening') {
+                // Opening stock balances post against Equity (3100 Capital / Opening Equity), never P&L (5102)
+                $adjustmentAcc = \App\Models\Account::withoutGlobalScopes()
+                    ->where('tenant_id', $tenantId)
+                    ->where('code', '3100')
+                    ->first()
+                    ?? $resolver->retainedEarnings($product, $warehouseId, $tenantId);
+            } else {
+                $adjustmentAcc = $resolver->inventoryAdjustment($product, $warehouseId, $tenantId);
+            }
         } catch (\App\Exceptions\MissingAccountMappingException $e) {
             if (\App\Models\AccountMapping::withoutGlobalScopes()->where('tenant_id', $tenantId)->exists()) {
                 throw $e;
