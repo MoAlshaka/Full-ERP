@@ -232,95 +232,12 @@ class ReportService
     }
 
     /**
-     * Build accounts receivable aging buckets.
+     * Build accounts receivable aging buckets from the unified AR subledger service
+     * so AR Aging, Customer Statements, and GL 1103 always agree.
      */
     public function getAgingReceivableSummary(string $asOfDate): array
     {
-        $asOf = Carbon::parse($asOfDate);
-
-        $customers = Customer::whereHas('invoices', function ($query) use ($asOfDate) {
-            $query->where('status', 'completed')
-                ->whereIn('payment_status', ['unpaid', 'partial'])
-                ->where('date', '<=', $asOfDate);
-        })->with(['invoices' => function ($query) use ($asOfDate) {
-            $query->where('status', 'completed')
-                ->whereIn('payment_status', ['unpaid', 'partial'])
-                ->where('date', '<=', $asOfDate);
-        }])->get();
-
-        $aging = $customers->map(function ($customer) use ($asOf, $asOfDate) {
-            $buckets = ['current' => 0, 'days_1_30' => 0, 'days_31_60' => 0, 'days_61_90' => 0, 'over_90' => 0];
-            $total = 0;
-
-            foreach ($customer->invoices as $invoice) {
-                $outstanding = $invoice->due_amount;
-                if ($outstanding <= 0) {
-                    continue;
-                }
-
-                $daysPast = Carbon::parse($invoice->date)->diffInDays($asOf);
-                $total += $outstanding;
-                $bucket = match (true) {
-                    $daysPast <= 0 => 'current',
-                    $daysPast <= 30 => 'days_1_30',
-                    $daysPast <= 60 => 'days_31_60',
-                    $daysPast <= 90 => 'days_61_90',
-                    default => 'over_90',
-                };
-                $buckets[$bucket] += $outstanding;
-            }
-
-            // Net any completed sales returns that were not yet allocated via invoice_allocations
-            $returns = \App\Models\SalesReturn::where('customer_id', $customer->id)
-                ->where('status', 'completed')
-                ->where('date', '<=', $asOfDate)
-                ->get(['id', 'total_amount']);
-
-            if ($returns->isNotEmpty()) {
-                $allocatedByReturn = \App\Models\InvoiceAllocation::where('source_type', 'credit_note')
-                    ->whereIn('source_id', $returns->pluck('id')->all())
-                    ->selectRaw('source_id, COALESCE(SUM(amount), 0) as allocated')
-                    ->groupBy('source_id')
-                    ->pluck('allocated', 'source_id');
-
-                $unallocatedCredit = 0.0;
-                foreach ($returns as $ret) {
-                    $alloc = (float) ($allocatedByReturn[$ret->id] ?? 0);
-                    $rem = max(0.0, (float) $ret->total_amount - $alloc);
-                    $unallocatedCredit += $rem;
-                }
-
-                if ($unallocatedCredit > 0.0001) {
-                    // Apply unallocated credit FIFO starting from oldest bucket
-                    foreach (['over_90', 'days_61_90', 'days_31_60', 'days_1_30', 'current'] as $bKey) {
-                        if ($unallocatedCredit <= 0.0001) {
-                            break;
-                        }
-                        $deduct = min($buckets[$bKey], $unallocatedCredit);
-                        $buckets[$bKey] = round($buckets[$bKey] - $deduct, 3);
-                        $total = round($total - $deduct, 3);
-                        $unallocatedCredit = round($unallocatedCredit - $deduct, 3);
-                    }
-                }
-            }
-
-            return array_merge($buckets, [
-                'customer' => $customer,
-                'total' => $total,
-                'invoices' => $customer->invoices,
-            ]);
-        })->filter(fn ($row) => $row['total'] > 0)->sortByDesc('total')->values();
-
-        $grandTotals = [
-            'current' => $aging->sum('current'),
-            'days_1_30' => $aging->sum('days_1_30'),
-            'days_31_60' => $aging->sum('days_31_60'),
-            'days_61_90' => $aging->sum('days_61_90'),
-            'over_90' => $aging->sum('over_90'),
-            'total' => $aging->sum('total'),
-        ];
-
-        return compact('aging', 'grandTotals');
+        return app(ArSubledgerService::class)->getAgingSummary($asOfDate);
     }
 
     /**

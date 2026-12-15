@@ -2291,4 +2291,7 @@ return array (
   'direct_labor_absorbed_for_production_order' => 'تحميل عمالة مباشرة لأمر الإنتاج #',
   'finished_goods_received_from_production_order' => 'استلام إنتاج تام من أمر الإنتاج #',
   'wip_cleared_to_finished_goods_for_production_order' => 'إقفال الإنتاج تحت التشغيل في الإنتاج التام لأمر الإنتاج #',
+  'invoice_cash_bank_payment' => 'دفعة نقدية/بنكية مع الفاتورة',
+  'unapplied' => 'غير مخصّصة',
+  'cash_payment' => 'دفعة نقدية',
 );

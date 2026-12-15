@@ -37,82 +37,15 @@ class StatementController extends Controller implements HasMiddleware
 
         if ($customerId) {
             $customer = Customer::findOrFail($customerId);
+            $statement = app(\App\Services\ArSubledgerService::class)->getCustomerStatement(
+                (int) $customer->tenant_id,
+                (int) $customer->id,
+                $fromDate,
+                $toDate
+            );
 
-            // Opening Balance = sum of all transactions BEFORE fromDate (invoices - returns - receipts + payments)
-            $prevInvoices = SalesInvoice::where('customer_id', $customerId)
-                ->where('status', 'completed')
-                ->where('date', '<', $fromDate)
-                ->get();
-            $prevReturns = \App\Models\SalesReturn::where('customer_id', $customerId)
-                ->where('status', 'completed')
-                ->where('date', '<', $fromDate)
-                ->get();
-            $prevPayments = Voucher::where('customer_id', $customerId)
-                ->where('date', '<', $fromDate)
-                ->get();
-
-            $openingBalance = $prevInvoices->sum('total_amount')
-                - $prevReturns->sum('total_amount')
-                - $prevPayments->where('type', 'receipt')->sum('amount')
-                + $prevPayments->where('type', 'payment')->sum('amount');
-
-            // Transactions within range
-            $invoices = SalesInvoice::where('customer_id', $customerId)
-                ->where('status', 'completed')
-                ->whereBetween('date', [$fromDate, $toDate])
-                ->orderBy('date')
-                ->get()
-                ->map(fn($inv) => [
-                    'date'        => $inv->date,
-                    'type'        => 'invoice',
-                    'reference'   => $inv->invoice_no,
-                    'description' => ___('Sales Invoice'),
-                    'debit'       => $inv->total_amount,   // amount owed by customer
-                    'credit'      => 0,
-                    'id'          => $inv->id,
-                ]);
-
-            $returns = \App\Models\SalesReturn::where('customer_id', $customerId)
-                ->where('status', 'completed')
-                ->whereBetween('date', [$fromDate, $toDate])
-                ->orderBy('date')
-                ->get()
-                ->map(fn($ret) => [
-                    'date'        => $ret->date,
-                    'type'        => 'return',
-                    'reference'   => $ret->credit_note_no ?: $ret->return_no,
-                    'description' => ___('Sales Return'),
-                    'debit'       => 0,
-                    'credit'      => $ret->total_amount,
-                    'id'          => $ret->id,
-                ]);
-
-            $payments = Voucher::where('customer_id', $customerId)
-                ->whereBetween('date', [$fromDate, $toDate])
-                ->orderBy('date')
-                ->get()
-                ->map(fn($v) => [
-                    'date'        => $v->date,
-                    'type'        => $v->type,
-                    'reference'   => $v->voucher_no,
-                    'description' => $v->type === 'receipt' ? ___('Receipt Voucher') : ___('Payment Voucher'),
-                    'debit'       => $v->type === 'payment' ? $v->amount : 0,
-                    'credit'      => $v->type === 'receipt' ? $v->amount : 0,
-                    'id'          => null,
-                ]);
-
-            $typeOrder = ['invoice' => 1, 'return' => 2, 'receipt' => 3, 'payment' => 4];
-            $transactions = $invoices->concat($returns)->concat($payments)
-                ->sortBy(fn ($t) => sprintf('%s-%d-%010d', substr((string) $t['date'], 0, 10), $typeOrder[$t['type']] ?? 9, (int) ($t['id'] ?? 0)))
-                ->values();
-
-            // Add running balance
-            $runningBalance = $openingBalance;
-            $transactions = $transactions->map(function ($t) use (&$runningBalance) {
-                $runningBalance += ($t['debit'] - $t['credit']);
-                $t['balance'] = $runningBalance;
-                return $t;
-            });
+            $openingBalance = $statement['opening_balance'];
+            $transactions = $statement['transactions'];
         }
 
         return view('tenant.reports.customer_statement', compact(

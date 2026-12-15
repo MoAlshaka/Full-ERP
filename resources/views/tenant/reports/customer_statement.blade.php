@@ -110,8 +110,12 @@
                                 </td>
                                 <td>
                                     {{ $t['description'] }}
-                                    @if($t['type'] === 'receipt')
+                                    @if(!empty($t['is_unapplied']))
+                                        <span class="badge badge-warning ml-1 no-print">{{ ___('Unapplied') }}</span>
+                                    @elseif($t['type'] === 'receipt')
                                         <span class="badge badge-soft-success ml-1 no-print">{{ ___('Receipt') }}</span>
+                                    @elseif($t['type'] === 'invoice_payment')
+                                        <span class="badge badge-soft-info ml-1 no-print">{{ ___('Cash Payment') }}</span>
                                     @endif
                                 </td>
                                 <td class="text-right {{ $t['debit'] > 0 ? 'text-danger font-weight-bold' : 'text-muted' }}">
