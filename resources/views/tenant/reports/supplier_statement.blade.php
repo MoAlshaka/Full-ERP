@@ -62,7 +62,7 @@
                         @php $finalBalance = $transactions->last()['balance'] ?? $openingBalance; @endphp
                         <div class="text-muted small">{{ ___('Balance Due to Supplier') }}</div>
                         <div class="h3 font-weight-bold {{ $finalBalance > 0 ? 'text-danger' : ($finalBalance < 0 ? 'text-success' : 'text-muted') }}">
-                            {{ number_format(abs($finalBalance), 2) }}
+                            {{ number_format($finalBalance, 2) }}
                             @if($finalBalance > 0) <small class="text-muted" style="font-size:14px;">{{ ___('(We Owe)') }}</small>
                             @elseif($finalBalance < 0) <small class="text-muted" style="font-size:14px;">{{ ___('(Overpaid)') }}</small>
                             @endif

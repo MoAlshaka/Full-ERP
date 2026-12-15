@@ -2296,4 +2296,5 @@ return array (
   'cash_payment' => 'دفعة نقدية',
   'manual_posting_to_arap_control_accounts_is_not_allowed' => 'لا يمكن الترحيل اليدوي مباشرة على حسابات مراقبة العملاء/الموردين:',
   'use_invoices_returns_or_vouchers_to_keep_subledgers_reconciled' => 'استخدم الفواتير أو المرتجعات أو السندات للحفاظ على مطابقة الدفاتر الفرعية.',
+  'non_cash_investing_financing_adjustments' => 'تسويات الأنشطة الاستثمارية والتمويلية غير النقدية',
 );

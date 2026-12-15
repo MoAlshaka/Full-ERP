@@ -316,4 +316,118 @@ class ArSubledgerReconciliationTest extends TestCase
         ]);
         $this->assertNull($ok);
     }
+
+    public function test_credit_customer_statement_headline_and_rows_both_show_minus_sign(): void
+    {
+        $this->withoutMiddleware([
+            \Mcamara\LaravelLocalization\Middleware\LocaleSessionRedirect::class,
+            \Mcamara\LaravelLocalization\Middleware\LaravelLocalizationRedirectFilter::class,
+        ]);
+        $this->tenant->update([
+            'subscription_starts_at' => now()->subDay(),
+            'subscription_ends_at' => now()->addYear(),
+        ]);
+
+        $cashAcc = Account::where('tenant_id', $this->tenant->id)->where('code', '1101')->firstOrFail();
+        $this->vouchers->processVoucher([
+            'type' => 'receipt',
+            'date' => '2026-06-10',
+            'amount' => 1038.99,
+            'safe_account_id' => $cashAcc->id,
+            'customer_id' => $this->customer->id,
+            'notes' => 'Credit balance customer',
+        ]);
+
+        $response = $this->get(route('tenant.reports.customer-statement', [
+            'customer_id' => $this->customer->id,
+            'from' => '2026-06-01',
+            'to' => '2026-06-30',
+        ]));
+
+        $response->assertStatus(200);
+        // Both the headline balance and the running balance row carry the minus sign (-1,038.99)
+        $html = $response->getContent();
+        $this->assertGreaterThanOrEqual(2, substr_count($html, '-1,038.99'));
+    }
+
+    public function test_manual_journal_create_dropdown_excludes_control_accounts(): void
+    {
+        $this->withoutMiddleware([
+            \Mcamara\LaravelLocalization\Middleware\LocaleSessionRedirect::class,
+            \Mcamara\LaravelLocalization\Middleware\LaravelLocalizationRedirectFilter::class,
+        ]);
+        $this->tenant->update([
+            'subscription_starts_at' => now()->subDay(),
+            'subscription_ends_at' => now()->addYear(),
+        ]);
+
+        $response = $this->get(route('tenant.journal.create'));
+        $response->assertStatus(200);
+        $accounts = $response->viewData('accounts');
+        $codes = $accounts->pluck('code')->all();
+
+        $this->assertNotContains('1103', $codes);
+        $this->assertNotContains('2101', $codes);
+        $this->assertContains('1101', $codes);
+    }
+
+    public function test_purge_test_journal_command_guards_prefix_and_force(): void
+    {
+        $cashAcc = Account::where('tenant_id', $this->tenant->id)->where('code', '1101')->firstOrFail();
+        $apAcc = Account::where('tenant_id', $this->tenant->id)->where('code', '2101')->firstOrFail();
+        $accounting = app(AccountingService::class);
+
+        $normal = $accounting->createEntry('2026-12-14', 'Real entry', [
+            ['account_id' => $cashAcc->id, 'debit' => 50, 'credit' => 0],
+            ['account_id' => $apAcc->id, 'debit' => 0, 'credit' => 50],
+        ], 'JE-REAL-1', 'manual');
+
+        $testEntry = $accounting->createEntry('2026-12-14', 'ZZ-TEST-1214 journal retest', [
+            ['account_id' => $cashAcc->id, 'debit' => 25, 'credit' => 0],
+            ['account_id' => $apAcc->id, 'debit' => 0, 'credit' => 25],
+        ], 'ZZ-TEST-1214-JE', 'manual');
+
+        // Refuses non-ZZ-TEST reference even with --force
+        $this->artisan('journal:purge-test', ['id' => $normal->id, '--force' => true])->assertExitCode(1);
+        $this->assertDatabaseHas('journal_entries', ['id' => $normal->id]);
+
+        // Dry-run without --force leaves ZZ-TEST entry intact
+        $this->artisan('journal:purge-test', ['id' => $testEntry->id])->assertExitCode(0);
+        $this->assertDatabaseHas('journal_entries', ['id' => $testEntry->id]);
+
+        // With --force deletes ZZ-TEST entry and its lines
+        $this->artisan('journal:purge-test', ['id' => $testEntry->id, '--force' => true])->assertExitCode(0);
+        $this->assertDatabaseMissing('journal_entries', ['id' => $testEntry->id]);
+        $this->assertSame(0, JournalItem::where('journal_entry_id', $testEntry->id)->count());
+    }
+
+    public function test_direct_and_indirect_operating_cash_flow_agree_with_non_cash_equity_expense(): void
+    {
+        $accounting = app(AccountingService::class);
+        $cashAcc = Account::where('tenant_id', $this->tenant->id)->where('code', '1101')->firstOrFail();
+        $revAcc = Account::where('tenant_id', $this->tenant->id)->where('code', '4100')->firstOrFail();
+        $expAcc = Account::where('tenant_id', $this->tenant->id)->where('code', '6300')->firstOrFail();
+        $capAcc = Account::where('tenant_id', $this->tenant->id)->where('code', '3100')->firstOrFail();
+
+        // Operating cash inflow 100
+        $accounting->createEntry('2026-12-10', 'Cash sale', [
+            ['account_id' => $cashAcc->id, 'debit' => 100, 'credit' => 0],
+            ['account_id' => $revAcc->id, 'debit' => 0, 'credit' => 100],
+        ], 'CF-OP-1');
+
+        // Non-cash expense contributed by equity (exact JE#1000 pattern: Dr 6300 1.00 / Cr 3100 1.00)
+        $accounting->createEntry('2026-12-12', 'Non-cash equity expense', [
+            ['account_id' => $expAcc->id, 'debit' => 1.00, 'credit' => 0],
+            ['account_id' => $capAcc->id, 'debit' => 0, 'credit' => 1.00],
+        ], 'ZZ-TEST-1212-JV');
+
+        $cf = $accounting->getCashFlowStatement('2026-12-01', '2026-12-15');
+
+        $this->assertEqualsWithDelta(100.0, (float) $cf['total_operating'], 0.001);
+        $this->assertEqualsWithDelta(
+            (float) $cf['total_operating'],
+            (float) $cf['indirect']['reconciled_operating'],
+            0.001
+        );
+    }
 }

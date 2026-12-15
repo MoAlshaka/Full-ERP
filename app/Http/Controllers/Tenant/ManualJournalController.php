@@ -59,7 +59,25 @@ class ManualJournalController extends Controller implements HasMiddleware
 
     public function create()
     {
-        $accounts = Account::where('is_group', false)->orderBy('code')->get();
+        $tenantId = \App\Support\TenantContext::optional();
+        $controlIds = [];
+        if ($tenantId) {
+            $resolver = app(\App\Services\AccountResolver::class);
+            foreach (['ar', 'ap'] as $key) {
+                try {
+                    $controlIds[] = (int) $resolver->resolve($key, null, null, $tenantId)->id;
+                } catch (\Throwable $e) {
+                    // Fallback handled by code filter below
+                }
+            }
+        }
+
+        $accounts = Account::where('is_group', false)
+            ->whereNotIn('code', ['1103', '2101'])
+            ->when(!empty($controlIds), fn ($q) => $q->whereNotIn('id', $controlIds))
+            ->orderBy('code')
+            ->get();
+
         $costCenters = CostCenter::where('status', 1)->get();
         return view('tenant.journal.create', compact('accounts', 'costCenters'));
     }

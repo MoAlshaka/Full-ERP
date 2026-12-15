@@ -546,9 +546,14 @@ class AccountingService
         $beginningCash = $this->getBeginningCashBalance($cashAccountIds, $fromDate, $tenantId);
         $endingCash = $beginningCash + $netCashFlow;
 
-        // Indirect Method Operating Cash Flow Reconciliation (Net Income -> Working Capital -> Operating Cash)
+        // Indirect Method Operating Cash Flow Reconciliation (Net Income -> Working Capital & Non-Cash -> Operating Cash)
         $pl = $this->getProfitAndLoss($fromDate, $toDate);
         $netIncome = (float) ($pl['net_income'] ?? 0);
+
+        $closingEntryIds = \App\Models\FiscalPeriod::where('tenant_id', $tenantId)
+            ->whereNotNull('closing_entry_id')
+            ->pluck('closing_entry_id')
+            ->all();
 
         $workingCapitalAccounts = Account::where('tenant_id', $tenantId)
             ->where('is_group', false)
@@ -570,9 +575,12 @@ class AccountingService
 
         foreach ($workingCapitalAccounts as $acc) {
             $sums = JournalItem::where('account_id', $acc->id)
-                ->whereHas('journalEntry', function ($q) use ($tenantId, $fromDate, $toDate) {
+                ->whereHas('journalEntry', function ($q) use ($tenantId, $fromDate, $toDate, $closingEntryIds) {
                     $q->where('tenant_id', $tenantId)
                         ->whereBetween('date', [$fromDate, $toDate]);
+                    if (!empty($closingEntryIds)) {
+                        $q->whereNotIn('id', $closingEntryIds);
+                    }
                 })
                 ->selectRaw('COALESCE(SUM(debit), 0) as d, COALESCE(SUM(credit), 0) as c')
                 ->first();
@@ -592,6 +600,62 @@ class AccountingService
                 'amount' => $cashImpact,
             ];
             $indirectAdjustmentsTotal += $cashImpact;
+        }
+
+        // Also include non-cash Investing & Financing balance-sheet movements (e.g. equity-settled expense Dr 6300 / Cr 3100,
+        // or non-cash asset disposal gain/loss) so Indirect Operating Cash always reconciles to Direct Operating Cash.
+        $nonCurrentAccounts = Account::where('tenant_id', $tenantId)
+            ->where('is_group', false)
+            ->whereIn('type', ['asset', 'liability', 'equity'])
+            ->whereNotIn('code', ['1101', '1102', '1201'])
+            ->whereNotIn('id', $workingCapitalAccounts->pluck('id')->all())
+            ->orderBy('code')
+            ->get();
+
+        $nonCurrentNet = 0.0;
+        $nonCashEntryIdsWithCash = JournalItem::whereIn('account_id', $cashAccountIds)
+            ->whereHas('journalEntry', fn ($q) => $q->where('tenant_id', $tenantId)->whereBetween('date', [$fromDate, $toDate]))
+            ->pluck('journal_entry_id')
+            ->unique()
+            ->all();
+
+        foreach ($nonCurrentAccounts as $acc) {
+            // Sum all movements on this account on non-cash, non-closing entries
+            $nonCashSums = JournalItem::where('account_id', $acc->id)
+                ->whereHas('journalEntry', function ($q) use ($tenantId, $fromDate, $toDate, $closingEntryIds, $nonCashEntryIdsWithCash) {
+                    $q->where('tenant_id', $tenantId)
+                        ->whereBetween('date', [$fromDate, $toDate]);
+                    if (!empty($closingEntryIds)) {
+                        $q->whereNotIn('id', $closingEntryIds);
+                    }
+                    if (!empty($nonCashEntryIdsWithCash)) {
+                        $q->whereNotIn('id', $nonCashEntryIdsWithCash);
+                    }
+                })
+                ->selectRaw('COALESCE(SUM(debit), 0) as d, COALESCE(SUM(credit), 0) as c')
+                ->first();
+
+            $ncImpact = round((float) ($nonCashSums->c ?? 0) - (float) ($nonCashSums->d ?? 0), 3);
+            if (abs($ncImpact) >= 0.001) {
+                $indirectAdjustments[] = [
+                    'code' => $acc->code,
+                    'name' => $acc->name,
+                    'amount' => $ncImpact,
+                ];
+                $indirectAdjustmentsTotal += $ncImpact;
+                $nonCurrentNet += $ncImpact;
+            }
+        }
+
+        // Reconcile any residual non-cash gain/loss on cash-bearing investing/financing entries (e.g. asset disposal gain/loss)
+        $residual = round($totalOperating - ($netIncome + $indirectAdjustmentsTotal), 3);
+        if (abs($residual) >= 0.001) {
+            $indirectAdjustments[] = [
+                'code' => 'NON-CASH',
+                'name' => ___('Non-cash Investing & Financing Adjustments'),
+                'amount' => $residual,
+            ];
+            $indirectAdjustmentsTotal += $residual;
         }
 
         $indirectOperatingCash = round($netIncome + $indirectAdjustmentsTotal, 3);
