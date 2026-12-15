@@ -75,81 +75,15 @@ class StatementController extends Controller implements HasMiddleware
 
         if ($supplierId) {
             $supplier = Supplier::findOrFail($supplierId);
+            $statement = app(\App\Services\ApSubledgerService::class)->getSupplierStatement(
+                (int) $supplier->tenant_id,
+                (int) $supplier->id,
+                $fromDate,
+                $toDate
+            );
 
-            // Opening Balance = completed purchase invoices - returns - payments before fromDate
-            $prevInvoices = PurchaseInvoice::where('supplier_id', $supplierId)
-                ->where('status', 'completed')
-                ->where('date', '<', $fromDate)
-                ->get();
-            $prevReturns = \App\Models\PurchaseReturn::where('supplier_id', $supplierId)
-                ->where('status', 'completed')
-                ->where('date', '<', $fromDate)
-                ->get();
-            $prevPayments = Voucher::where('supplier_id', $supplierId)
-                ->where('date', '<', $fromDate)
-                ->get();
-
-            $openingBalance = $prevInvoices->sum('total_amount')
-                - $prevReturns->sum('total_amount')
-                - $prevPayments->where('type', 'payment')->sum('amount')
-                + $prevPayments->where('type', 'receipt')->sum('amount');
-
-            // Transactions within range (completed invoices only — never include drafts or voided)
-            $invoices = PurchaseInvoice::where('supplier_id', $supplierId)
-                ->where('status', 'completed')
-                ->whereBetween('date', [$fromDate, $toDate])
-                ->orderBy('date')
-                ->get()
-                ->map(fn($inv) => [
-                    'date'        => $inv->date,
-                    'type'        => 'invoice',
-                    'reference'   => $inv->reference_no,
-                    'description' => ___('Purchase Invoice'),
-                    'debit'       => $inv->total_amount,  // what we owe supplier
-                    'credit'      => 0,
-                    'id'          => $inv->id,
-                ]);
-
-            $returns = \App\Models\PurchaseReturn::where('supplier_id', $supplierId)
-                ->where('status', 'completed')
-                ->whereBetween('date', [$fromDate, $toDate])
-                ->orderBy('date')
-                ->get()
-                ->map(fn($ret) => [
-                    'date'        => $ret->date,
-                    'type'        => 'return',
-                    'reference'   => $ret->return_no,
-                    'description' => ___('Purchase Return'),
-                    'debit'       => 0,
-                    'credit'      => $ret->total_amount,
-                    'id'          => $ret->id,
-                ]);
-
-            $payments = Voucher::where('supplier_id', $supplierId)
-                ->whereBetween('date', [$fromDate, $toDate])
-                ->orderBy('date')
-                ->get()
-                ->map(fn($v) => [
-                    'date'        => $v->date,
-                    'type'        => $v->type,
-                    'reference'   => $v->voucher_no,
-                    'description' => $v->type === 'payment' ? ___('Payment Voucher') : ___('Receipt Voucher'),
-                    'debit'       => $v->type === 'receipt' ? $v->amount : 0,
-                    'credit'      => $v->type === 'payment' ? $v->amount : 0,
-                    'id'          => null,
-                ]);
-
-            $typeOrder = ['invoice' => 1, 'return' => 2, 'receipt' => 3, 'payment' => 4];
-            $transactions = $invoices->concat($returns)->concat($payments)
-                ->sortBy(fn ($t) => sprintf('%s-%d-%010d', substr((string) $t['date'], 0, 10), $typeOrder[$t['type']] ?? 9, (int) ($t['id'] ?? 0)))
-                ->values();
-
-            $runningBalance = $openingBalance;
-            $transactions = $transactions->map(function ($t) use (&$runningBalance) {
-                $runningBalance += ($t['debit'] - $t['credit']);
-                $t['balance'] = $runningBalance;
-                return $t;
-            });
+            $openingBalance = $statement['opening_balance'];
+            $transactions = $statement['transactions'];
         }
 
         return view('tenant.reports.supplier_statement', compact(

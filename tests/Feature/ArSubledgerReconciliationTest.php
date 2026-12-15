@@ -240,4 +240,50 @@ class ArSubledgerReconciliationTest extends TestCase
         $this->assertEqualsWithDelta(0.0, $recon['gl_vs_aging_diff'], 0.001);
         $this->assertEqualsWithDelta(0.0, $recon['aging_vs_statement_diff'], 0.001);
     }
+
+    public function test_ap_purchase_payment_and_unapplied_voucher_agree_across_gl_aging_and_statement(): void
+    {
+        $supplier = \App\Models\Supplier::create([
+            'tenant_id' => $this->tenant->id,
+            'name' => 'Supplier AP',
+            'email' => 'sup@ar-recon.test',
+            'phone' => '0500000999',
+        ]);
+
+        $purchaseService = app(\App\Services\PurchaseService::class);
+        $inv = $purchaseService->createDraftInvoice([
+            'supplier_id' => $supplier->id,
+            'warehouse_id' => $this->warehouse->id,
+            'date' => '2026-06-01',
+            'payment_method' => 'cash',
+            'paid_amount' => 250,
+            'items' => [['product_id' => $this->product->id, 'quantity' => 10, 'cost_price' => 100]],
+        ], $this->tenant->id);
+        $purchaseService->completeInvoice($inv);
+
+        $cashAcc = Account::where('tenant_id', $this->tenant->id)->where('code', '1101')->firstOrFail();
+        $this->vouchers->processVoucher([
+            'type' => 'payment',
+            'date' => '2026-06-05',
+            'amount' => 300,
+            'safe_account_id' => $cashAcc->id,
+            'supplier_id' => $supplier->id,
+            'notes' => 'Supplier payment',
+        ]);
+
+        // Expected AP: 1,000 - 250 (initial cash) - 300 (payment voucher) = 450.00
+        $apSubledger = app(\App\Services\ApSubledgerService::class);
+        $recon = $apSubledger->reconcile($this->tenant->id, '2026-06-30');
+        $stmt = $apSubledger->getSupplierStatement($this->tenant->id, $supplier->id, '2026-06-01', '2026-06-30');
+
+        $this->assertEqualsWithDelta(450.0, $recon['gl_balance'], 0.001);
+        $this->assertEqualsWithDelta(450.0, $recon['aging_total'], 0.001);
+        $this->assertEqualsWithDelta(450.0, $recon['statement_total'], 0.001);
+        $this->assertEqualsWithDelta(450.0, $stmt['closing_balance'], 0.001);
+        $this->assertEqualsWithDelta(0.0, $recon['gl_vs_aging_diff'], 0.001);
+        $this->assertEqualsWithDelta(0.0, $recon['aging_vs_statement_diff'], 0.001);
+
+        $this->artisan('ar:reconcile', ['--tenant' => $this->tenant->id, '--as-of' => '2026-06-30'])
+            ->assertExitCode(0);
+    }
 }

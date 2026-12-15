@@ -241,61 +241,12 @@ class ReportService
     }
 
     /**
-     * Build accounts payable aging buckets.
+     * Build accounts payable aging buckets from the unified AP subledger service
+     * so AP Aging, Supplier Statements, and GL 2101 always agree.
      */
     public function getAgingPayableSummary(string $asOfDate): array
     {
-        $asOf = Carbon::parse($asOfDate);
-
-        $suppliers = Supplier::whereHas('invoices', function ($query) use ($asOfDate) {
-            $query->where('status', 'completed')
-                ->whereIn('payment_status', ['unpaid', 'partial'])
-                ->where('date', '<=', $asOfDate);
-        })->with(['invoices' => function ($query) use ($asOfDate) {
-            $query->where('status', 'completed')
-                ->whereIn('payment_status', ['unpaid', 'partial'])
-                ->where('date', '<=', $asOfDate);
-        }])->get();
-
-        $aging = $suppliers->map(function ($supplier) use ($asOf) {
-            $buckets = ['current' => 0, 'days_1_30' => 0, 'days_31_60' => 0, 'days_61_90' => 0, 'over_90' => 0];
-            $total = 0;
-
-            foreach ($supplier->invoices as $invoice) {
-                $outstanding = $invoice->due_amount ?? ($invoice->total_amount - ($invoice->paid_amount ?? 0));
-                if ($outstanding <= 0) {
-                    continue;
-                }
-
-                $daysPast = Carbon::parse($invoice->date)->diffInDays($asOf);
-                $total += $outstanding;
-                $bucket = match (true) {
-                    $daysPast <= 0 => 'current',
-                    $daysPast <= 30 => 'days_1_30',
-                    $daysPast <= 60 => 'days_31_60',
-                    $daysPast <= 90 => 'days_61_90',
-                    default => 'over_90',
-                };
-                $buckets[$bucket] += $outstanding;
-            }
-
-            return array_merge($buckets, [
-                'supplier' => $supplier,
-                'total' => $total,
-                'invoices' => $supplier->invoices,
-            ]);
-        })->filter(fn ($row) => $row['total'] > 0)->sortByDesc('total')->values();
-
-        $grandTotals = [
-            'current' => $aging->sum('current'),
-            'days_1_30' => $aging->sum('days_1_30'),
-            'days_31_60' => $aging->sum('days_31_60'),
-            'days_61_90' => $aging->sum('days_61_90'),
-            'over_90' => $aging->sum('over_90'),
-            'total' => $aging->sum('total'),
-        ];
-
-        return compact('aging', 'grandTotals');
+        return app(ApSubledgerService::class)->getAgingSummary($asOfDate);
     }
 
     /**
