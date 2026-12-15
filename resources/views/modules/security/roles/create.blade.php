@@ -99,14 +99,14 @@
                         <div class="permission-group-card shadow-sm">
                             <div class="permission-header">
                                 <i class="fas fa-folder-open mr-2 text-primary opacity-5"></i>
-                                <span class="font-weight-bold text-dark">{{ ucfirst($module) }}</span>
+                                <span class="font-weight-bold text-dark">{{ ___(ucfirst($module)) }}</span>
                             </div>
                             <div class="permission-body">
                                 @foreach($perms as $perm)
                                 <div class="custom-control custom-checkbox custom-control-modern mb-3">
                                     <input type="checkbox" name="permissions[]" class="custom-control-input" id="perm_{{ $perm->id }}" value="{{ $perm->name }}">
                                     <label class="custom-control-label font-weight-500 text-dark" for="perm_{{ $perm->id }}">
-                                        {{ ucfirst($perm->name) }}
+                                        {{ ___(ucfirst($perm->name)) }}
                                     </label>
                                 </div>
                                 @endforeach

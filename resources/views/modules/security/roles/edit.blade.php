@@ -95,7 +95,7 @@
                         <div class="permission-group-card shadow-sm">
                             <div class="permission-header">
                                 <i class="fas fa-folder-open mr-2 text-info opacity-5"></i>
-                                <span class="font-weight-bold text-dark">{{ ucfirst($module) }}</span>
+                                <span class="font-weight-bold text-dark">{{ ___(ucfirst($module)) }}</span>
                             </div>
                             <div class="permission-body">
                                 @foreach($perms as $perm)
@@ -104,7 +104,7 @@
                                            id="perm_{{ $perm->id }}" value="{{ $perm->name }}"
                                            {{ in_array($perm->name, $selectedPermissions) ? 'checked' : '' }}>
                                     <label class="custom-control-label font-weight-500 text-dark" for="perm_{{ $perm->id }}">
-                                        {{ ucfirst($perm->name) }}
+                                        {{ ___(ucfirst($perm->name)) }}
                                     </label>
                                 </div>
                                 @endforeach

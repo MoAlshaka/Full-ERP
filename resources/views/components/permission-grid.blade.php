@@ -34,8 +34,7 @@
                                                 {{ in_array($permission->name, $selectedPermissions) ? 'checked' : '' }}
                                             >
                                             <label class="custom-control-label font-weight-normal cursor-pointer" for="perm_{{ $permission->id }}">
-                                                {{ ucfirst(str_replace($category, '', $permission->name)) }} 
-                                                <span class="text-muted small">({{ ___($category) }})</span>
+                                                {{ ___(ucfirst($permission->name)) }}
                                             </label>
                                         </div>
                                     </div>
