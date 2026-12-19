@@ -314,6 +314,7 @@ class AccountingController extends Controller implements HasMiddleware
         if (!empty($skipped)) {
             $list = collect($skipped)->map(fn ($s) => "{$s['key']} ({$s['account_code']})")->implode(', ');
             return redirect()->route('tenant.accounting.mappings.index')
+                ->with('mappings_skipped', $skipped)
                 ->with('warning', ___('Default mappings restored, except keys with posted ledger history:') . ' ' . $list);
         }
 

@@ -26,6 +26,12 @@
         'inventory_raw' => 'مخزون المواد الخام (Raw Materials)',
         'inventory_finished' => 'مخزون الإنتاج التام (Finished Goods)',
         'retained_earnings' => 'الأرباح المرحلة (Retained Earnings)',
+        'fixed_asset_cost' => 'تكلفة الأصول الثابتة (Fixed Asset Cost)',
+        'accumulated_depreciation' => 'مجمع الإهلاك (Accumulated Depreciation)',
+        'depreciation_expense' => 'مصروف الإهلاك (Depreciation Expense)',
+        'asset_disposal_gain' => 'أرباح استبعاد الأصول (Asset Disposal Gain)',
+        'asset_disposal_loss' => 'خسائر استبعاد الأصول (Asset Disposal Loss)',
+        'salary_expense' => 'مصروف الرواتب والأجور (Salary Expense)',
     ];
 @endphp
 
@@ -36,15 +42,37 @@
             <form action="{{ route('tenant.accounting.mappings.install-defaults') }}" method="POST">
                 @csrf
                 <button type="submit" class="btn btn-outline-primary" style="border-radius: 50rem;">
-                    <i class="fas fa-magic mr-1"></i> {{ ___('Install Default Mappings') }}
+                    <i class="fas fa-magic mr-1"></i> {{ ___('Restore defaults where no ledger history exists') }}
                 </button>
             </form>
         </div>
         @endcan
 
+        @php $skippedMappings = session('mappings_skipped', []); @endphp
+        @if(!empty($skippedMappings))
+        <div class="alert alert-info mb-3" id="mappings-skipped-panel">
+            <h6 class="font-weight-bold mb-2">
+                <i class="fas fa-info-circle mr-1"></i>
+                {{ ___('These keys kept their current account because it already has postings:') }}
+            </h6>
+            <ul class="mb-0">
+                @foreach($skippedMappings as $skipped)
+                    <li>
+                        <code>{{ $skipped['key'] }}</code> —
+                        {{ ___('Kept account:') }} <strong>{{ $skipped['account_code'] }}</strong>
+                        ({{ ___('Default:') }} {{ $skipped['target_code'] }})
+                    </li>
+                @endforeach
+            </ul>
+        </div>
+        @endif
+
         <div class="card card-modern">
             <div class="card-header bg-white">
-                <h5 class="card-title font-weight-bold mb-0">{{ ___('Automatic Posting Account Mappings') }}</h5>
+                <h5 class="card-title font-weight-bold mb-1">{{ ___('Automatic Posting Account Mappings') }}</h5>
+                <p class="text-muted small mb-0">
+                    {{ ___('Restoring defaults updates every key that has no posted history, and leaves keys with existing postings untouched so balances are never split across two accounts.') }}
+                </p>
             </div>
             <div class="card-body">
                 <form action="{{ route('tenant.accounting.mappings.update') }}" method="POST">

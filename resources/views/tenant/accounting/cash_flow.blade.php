@@ -167,6 +167,15 @@
                         </tbody>
                     </table>
                 </div>
+
+                @if(isset($cashFlow['indirect']['reconciled']) && !$cashFlow['indirect']['reconciled'])
+                    <div class="alert alert-warning mt-3 mb-0">
+                        <i class="fas fa-exclamation-triangle mr-1"></i>
+                        <strong>{{ ___('Unreconciled Cash Flow Difference:') }}</strong>
+                        {{ number_format($cashFlow['indirect']['unreconciled'], 2) }} —
+                        {{ ___('Direct and indirect operating cash flow do not match for this period.') }}
+                    </div>
+                @endif
             </div>
         </div>
         @endif

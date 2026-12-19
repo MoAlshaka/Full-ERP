@@ -121,9 +121,12 @@ class DemoDatasetBuilder
     public function run(): void
     {
         $this->info('Starting demo dataset for Main Company tenant...');
+        mt_srand(20261219);
+        fake()->seed(20261219);
 
         $this->resolveTenantContext();
         $this->seedChartOfAccounts();
+        $this->seedOpeningCapital();
         $this->seedTenantSettings();
         $this->seedRolesAndUsers();
         $this->seedWarehousesAndUnits();
@@ -174,36 +177,35 @@ class DemoDatasetBuilder
             StandardCOASeeder::seedForTenant($this->tenantId);
         }
 
-        $this->seedSupplementalAccounts();
-
         $this->cashAccount = Account::where('tenant_id', $this->tenantId)->where('code', '1101')->firstOrFail();
         $this->bankAccount = Account::where('tenant_id', $this->tenantId)->where('code', '1102')->firstOrFail();
+
+        app(\App\Services\AccountResolver::class)->installDefaultsForTenant($this->tenantId, false);
     }
 
-    protected function seedSupplementalAccounts(): void
+    protected function seedOpeningCapital(): void
     {
-        $fixedAssetsGroup = Account::where('tenant_id', $this->tenantId)->where('code', '1200')->first();
-
-        $accounts = [
-            ['code' => '1201', 'name' => ['en' => 'Accumulated Depreciation', 'ar' => 'مجمع الإهلاك'], 'type' => 'asset', 'parent_id' => $fixedAssetsGroup?->id],
-            ['code' => '1202', 'name' => ['en' => 'Fixed Assets (Detail)', 'ar' => 'أصول ثابتة - تفصيل'], 'type' => 'asset', 'parent_id' => $fixedAssetsGroup?->id],
-            ['code' => '4200', 'name' => ['en' => 'Gain on Disposal', 'ar' => 'أرباح استبعاد الأصول'], 'type' => 'revenue', 'parent_id' => null],
-            ['code' => '5200', 'name' => ['en' => 'Depreciation Expense', 'ar' => 'مصروف الإهلاك'], 'type' => 'expense', 'parent_id' => null],
-            ['code' => '5300', 'name' => ['en' => 'Loss on Disposal', 'ar' => 'خسائر استبعاد الأصول'], 'type' => 'expense', 'parent_id' => null],
-        ];
-
-        foreach ($accounts as $account) {
-            Account::firstOrCreate(
-                ['tenant_id' => $this->tenantId, 'code' => $account['code']],
-                [
-                    'name' => $account['name'],
-                    'type' => $account['type'],
-                    'parent_id' => $account['parent_id'],
-                    'is_group' => false,
-                    'status' => true,
-                ]
-            );
+        $ref = 'OPEN-CAP-DEMO';
+        if (\App\Models\JournalEntry::withoutGlobalScopes()->where('tenant_id', $this->tenantId)->where('reference_no', $ref)->exists()) {
+            return;
         }
+
+        $capital = Account::where('tenant_id', $this->tenantId)->where('code', '3100')->first();
+        if (!$capital) {
+            return;
+        }
+
+        app(\App\Services\AccountingService::class)->createEntry(
+            now()->subYears(2)->startOfYear()->format('Y-m-d'),
+            'Demo Opening Capital',
+            [
+                ['account_id' => $this->cashAccount->id, 'debit' => 5000000, 'credit' => 0, 'description' => 'Opening Cash Capital'],
+                ['account_id' => $this->bankAccount->id, 'debit' => 5000000, 'credit' => 0, 'description' => 'Opening Bank Capital'],
+                ['account_id' => $capital->id, 'debit' => 0, 'credit' => 10000000, 'description' => 'Owner Opening Capital'],
+            ],
+            $ref,
+            'auto'
+        );
     }
 
     protected function seedTenantSettings(): void
@@ -215,6 +217,7 @@ class DemoDatasetBuilder
             'company_address' => 'King Fahd Road, Riyadh, Saudi Arabia',
             'currency' => 'SAR',
             'tax_rate' => '15',
+            'demo_data' => '1',
         ];
 
         foreach ($settings as $key => $value) {

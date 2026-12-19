@@ -42,15 +42,15 @@ class ProductService
         return Product::create($data);
     }
     /**
-     * Get products that are below or equal to their reorder level.
+     * Get products that are non-negative and below or equal to their reorder level.
+     * Negative-stock products are reported separately via getNegativeStockProducts().
      *
      * @param int|null $limit
-     * @return \Illuminate\Database\Eloquent\Collection
+     * @return \Illuminate\Support\Collection
      */
     public function getLowStockProducts($limit = null)
     {
-        // Use subquery to avoid GROUP BY issues with MySQL strict mode
-        $tenantId = auth()->user()->tenant_id;
+        $tenantId = \App\Support\TenantContext::id();
 
         $query = Product::withoutGlobalScopes()
             ->where('status', 1)
@@ -58,18 +58,51 @@ class ProductService
             ->with(['category', 'brand'])
             ->get()
             ->map(function ($product) use ($tenantId) {
-                $totalStock = DB::table('inventories')
+                $totalStock = (float) DB::table('inventories')
                     ->where('product_id', $product->id)
                     ->where('tenant_id', $tenantId)
                     ->sum('quantity');
 
-                $product->total_stock = $totalStock ?? 0;
+                $product->total_stock = $totalStock;
                 return $product;
             })
             ->filter(function ($product) {
-                return $product->total_stock <= $product->reorder_level || $product->total_stock === null;
+                return $product->total_stock >= 0 && $product->total_stock <= (float) $product->reorder_level;
             })
-            ->sortBy('total_stock');
+            ->sortBy('total_stock')
+            ->values();
+
+        if ($limit) {
+            return $query->take($limit);
+        }
+
+        return $query;
+    }
+
+    /**
+     * Get active products whose total stock is negative (data/stock errors).
+     */
+    public function getNegativeStockProducts($limit = null)
+    {
+        $tenantId = \App\Support\TenantContext::id();
+
+        $query = Product::withoutGlobalScopes()
+            ->where('status', 1)
+            ->where('tenant_id', $tenantId)
+            ->with(['category', 'brand'])
+            ->get()
+            ->map(function ($product) use ($tenantId) {
+                $totalStock = (float) DB::table('inventories')
+                    ->where('product_id', $product->id)
+                    ->where('tenant_id', $tenantId)
+                    ->sum('quantity');
+
+                $product->total_stock = $totalStock;
+                return $product;
+            })
+            ->filter(fn ($product) => $product->total_stock < -0.0001)
+            ->sortBy('total_stock')
+            ->values();
 
         if ($limit) {
             return $query->take($limit);

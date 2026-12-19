@@ -66,6 +66,7 @@ class FixedAssetController extends Controller implements HasMiddleware
             'location_id' => ['nullable', new BelongsToTenant('warehouses')],
             'purchase_date' => 'required|date',
             'purchase_cost' => 'required|numeric|min:0',
+            'payment_method' => 'nullable|in:cash,bank',
             'salvage_value' => 'nullable|numeric|min:0',
             'useful_life_years' => 'required|integer|min:1',
             'depreciation_start_date' => 'nullable|date',

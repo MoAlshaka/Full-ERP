@@ -425,9 +425,9 @@ class AccountingService
      * @param string $date
      * @return float
      */
-    private function getAccountBalance($accountId, $date)
+    public function getAccountBalance($accountId, $date, ?int $tenantId = null)
     {
-        $tenantId = TenantContext::optional();
+        $tenantId = $tenantId ?? TenantContext::optional();
         if (!$tenantId) {
             return 0;
         }
@@ -448,7 +448,7 @@ class AccountingService
 
         // Debit-normal: asset, cogs, expense (or 1xxx, 5xxx, 6xxx)
         // Credit-normal: liability, equity, revenue (or 2xxx, 3xxx, 4xxx)
-        $account = Account::find($accountId);
+        $account = Account::withoutGlobalScopes()->find($accountId);
         if (!$account) {
             return 0;
         }
@@ -647,18 +647,21 @@ class AccountingService
             }
         }
 
-        // Reconcile any residual non-cash gain/loss on cash-bearing investing/financing entries (e.g. asset disposal gain/loss)
-        $residual = round($totalOperating - ($netIncome + $indirectAdjustmentsTotal), 3);
-        if (abs($residual) >= 0.001) {
-            $indirectAdjustments[] = [
-                'code' => 'NON-CASH',
-                'name' => ___('Non-cash Investing & Financing Adjustments'),
-                'amount' => $residual,
-            ];
-            $indirectAdjustmentsTotal += $residual;
-        }
-
+        // Compute true reconciled operating cash flow without any synthetic plug row.
         $indirectOperatingCash = round($netIncome + $indirectAdjustmentsTotal, 3);
+        $unreconciled = round($totalOperating - $indirectOperatingCash, 3);
+        $reconciled = abs($unreconciled) < 0.001;
+
+        if (!$reconciled) {
+            \Illuminate\Support\Facades\Log::warning('Cash flow direct vs indirect reconciliation mismatch', [
+                'tenant_id' => $tenantId,
+                'from_date' => $fromDate,
+                'to_date' => $toDate,
+                'direct_operating' => round($totalOperating, 3),
+                'indirect_operating' => $indirectOperatingCash,
+                'unreconciled' => $unreconciled,
+            ]);
+        }
 
         return [
             'from_date' => $fromDate,
@@ -677,6 +680,8 @@ class AccountingService
                 'adjustments' => $indirectAdjustments,
                 'total_adjustments' => round($indirectAdjustmentsTotal, 3),
                 'reconciled_operating' => $indirectOperatingCash,
+                'unreconciled' => $unreconciled,
+                'reconciled' => $reconciled,
             ],
         ];
     }

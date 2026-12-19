@@ -75,6 +75,15 @@ class ManufacturingServiceTest extends TestCase
             'waste_percentage' => 10,
         ]);
 
+        // Seed raw material stock (negative stock is blocked by InventoryService::adjustStock)
+        \App\Models\Inventory::create([
+            'tenant_id' => $this->tenant->id,
+            'product_id' => $rawMaterial->id,
+            'warehouse_id' => $warehouse->id,
+            'quantity' => 100,
+            'avg_cost' => 10,
+        ]);
+
         // Create production order
         $order = ProductionOrder::create([
             'tenant_id' => $this->tenant->id,
@@ -188,6 +197,14 @@ class ManufacturingServiceTest extends TestCase
             'waste_percentage' => 20,
         ]);
 
+        \App\Models\Inventory::create([
+            'tenant_id' => $this->tenant->id,
+            'product_id' => $rawMaterial->id,
+            'warehouse_id' => $warehouse->id,
+            'quantity' => 100,
+            'avg_cost' => 10,
+        ]);
+
         $order = ProductionOrder::create([
             'tenant_id' => $this->tenant->id,
             'order_no' => 'PO-004',
@@ -237,6 +254,14 @@ class ManufacturingServiceTest extends TestCase
             'product_id' => $rawMaterial->id,
             'quantity' => 1,
             'waste_percentage' => 0,
+        ]);
+
+        \App\Models\Inventory::create([
+            'tenant_id' => $this->tenant->id,
+            'product_id' => $rawMaterial->id,
+            'warehouse_id' => $warehouse->id,
+            'quantity' => 100,
+            'avg_cost' => 10,
         ]);
 
         $order = ProductionOrder::create([

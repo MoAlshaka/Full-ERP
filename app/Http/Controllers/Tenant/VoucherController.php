@@ -43,13 +43,33 @@ class VoucherController extends Controller implements HasMiddleware
         $customers = Customer::where('status', 1)->get();
         $suppliers = Supplier::where('status', 1)->get();
 
-        // Safes/Banks only: Main Cash (1101) & Bank (1102) — exclude AR (1103), Inventory (1104), VAT (1105)
-        $safes = Account::where('is_group', false)
+        // Safes/Banks: built from resolved cash & bank mappings (never excluding remapped codes)
+        $tenantId = \App\Support\TenantContext::id();
+        /** @var \App\Services\AccountResolver $resolver */
+        $resolver = app(\App\Services\AccountResolver::class);
+        $safeIds = [];
+        foreach (['cash', 'bank'] as $key) {
+            try {
+                $safeIds[] = (int) $resolver->resolve($key, null, null, $tenantId)->id;
+            } catch (\App\Exceptions\MissingAccountMappingException $e) {
+                if (\App\Models\AccountMapping::withoutGlobalScopes()->where('tenant_id', $tenantId)->exists()) {
+                    throw $e;
+                }
+            }
+        }
+
+        // Also keep standard 1101 / 1102 leaf accounts available if present
+        $legacySafeIds = Account::where('is_group', false)
             ->where('type', 'asset')
-            ->where(function ($q) {
-                $q->where('code', 'like', '1101%')
-                    ->orWhere('code', 'like', '1102%');
-            })
+            ->whereIn('code', ['1101', '1102'])
+            ->pluck('id')
+            ->all();
+
+        $allSafeIds = array_values(array_unique(array_merge($safeIds, $legacySafeIds)));
+
+        $safes = Account::where('is_group', false)
+            ->whereIn('id', $allSafeIds)
+            ->whereNotIn('code', ['1103', '2101'])
             ->orderBy('code')
             ->get();
 

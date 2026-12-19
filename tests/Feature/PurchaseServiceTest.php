@@ -61,6 +61,14 @@ class PurchaseServiceTest extends TestCase
             'tenant_id' => $this->tenant->id,
         ]);
 
+        \App\Models\Inventory::create([
+            'tenant_id' => $this->tenant->id,
+            'product_id' => $product->id,
+            'warehouse_id' => $warehouse->id,
+            'quantity' => 10,
+            'avg_cost' => 100,
+        ]);
+
         // Create accounting accounts
         Account::factory()->create([
             'tenant_id' => $this->tenant->id,
@@ -173,6 +181,14 @@ class PurchaseServiceTest extends TestCase
 
         $product = Product::factory()->create([
             'tenant_id' => $this->tenant->id,
+        ]);
+
+        \App\Models\Inventory::create([
+            'tenant_id' => $this->tenant->id,
+            'product_id' => $product->id,
+            'warehouse_id' => $warehouse->id,
+            'quantity' => 10,
+            'avg_cost' => 100,
         ]);
 
         // Create accounting accounts

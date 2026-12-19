@@ -146,7 +146,7 @@ class AccountingAndAgingHttpTest extends TestCase
             ->pluck('account_id', 'key')
             ->all();
 
-        $this->assertCount(16, $before);
+        $this->assertCount(22, $before);
 
         $this->post(route('tenant.accounting.mappings.install-defaults'))->assertRedirect();
 

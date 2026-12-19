@@ -47,12 +47,12 @@ class InventoryService
      * @param int|null $unitId
      * @return void
      */
-    public function adjustStock($productId, $warehouseId, $quantity, $type, $notes = null, $referenceId = null, $unitId = null, ?float $unitCost = null): InventoryMovement
+    public function adjustStock($productId, $warehouseId, $quantity, $type, $notes = null, $referenceId = null, $unitId = null, ?float $unitCost = null, bool $allowNegative = false): InventoryMovement
     {
         // Convert to base unit if unitId is provided
         $baseQuantity = (float) ($unitId ? $this->convertToBaseUnit($quantity, $unitId) : $quantity);
 
-        return DB::transaction(function () use ($productId, $warehouseId, $baseQuantity, $type, $notes, $referenceId, $unitCost) {
+        return DB::transaction(function () use ($productId, $warehouseId, $baseQuantity, $type, $notes, $referenceId, $unitCost, $allowNegative) {
             $tenantId = TenantContext::optional();
 
             if (!$tenantId) {
@@ -111,7 +111,20 @@ class InventoryService
                 }
             }
 
-            $inventory->quantity = (float) $inventory->quantity + $baseQuantity;
+            $currentQty = (float) $inventory->quantity;
+            $resultingQty = $currentQty + $baseQuantity;
+
+            if (!$allowNegative && $baseQuantity < 0 && $resultingQty < -0.0001) {
+                $productName = $product?->name ?? ('#' . $productId);
+                throw new \RuntimeException(
+                    ___('Insufficient stock for product:') . ' ' . $productName
+                    . ' (Warehouse #' . $warehouseId
+                    . ', ' . ___('Requested:') . ' ' . round(abs($baseQuantity), 3)
+                    . ', ' . ___('Available:') . ' ' . round($currentQty, 3) . ')'
+                );
+            }
+
+            $inventory->quantity = $resultingQty;
             $inventory->save();
 
             // 3. Keep products.cost_price synchronized as a reporting cache across warehouses

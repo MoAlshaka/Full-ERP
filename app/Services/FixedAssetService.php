@@ -32,6 +32,9 @@ class FixedAssetService
                 'location_id' => $data['location_id'] ?? null,
                 'purchase_date' => $data['purchase_date'],
                 'purchase_cost' => $data['purchase_cost'],
+                'payment_method' => in_array(($data['payment_method'] ?? 'cash'), ['cash', 'bank'], true)
+                    ? ($data['payment_method'] ?? 'cash')
+                    : 'cash',
                 'salvage_value' => $data['salvage_value'] ?? 0,
                 'useful_life_years' => $data['useful_life_years'] ?? 5,
                 'depreciation_start_date' => $data['depreciation_start_date'] ?? $data['purchase_date'],
@@ -136,7 +139,7 @@ class FixedAssetService
             $asset->update([
                 'is_active' => false,
                 'disposal_date' => $disposalDate,
-                'disposal_reason' => $data['disposal_reason'],
+                'disposal_reason' => $data['disposal_reason'] ?? null,
                 'disposal_value' => $data['disposal_value'] ?? 0,
             ]);
 
@@ -148,12 +151,43 @@ class FixedAssetService
     }
 
     /**
-     * Resolve the leaf Fixed Assets account (1202 preferred, fallback to 1200 for legacy/tests).
+     * Resolve a mapping key for the tenant, falling back to legacy literal codes
+     * ONLY when the tenant has no account_mappings rows at all.
      */
-    private function resolveFixedAssetAccount()
+    private function resolveAccount(string $key, int $tenantId, array $legacyCodes)
     {
-        $account = $this->accountingService->getAccountByCode('1202')
-            ?? $this->accountingService->getAccountByCode('1200');
+        /** @var AccountResolver $resolver */
+        $resolver = app(AccountResolver::class);
+
+        try {
+            return $resolver->resolve($key, null, null, $tenantId);
+        } catch (\App\Exceptions\MissingAccountMappingException $e) {
+            $hasMappings = \App\Models\AccountMapping::withoutGlobalScopes()
+                ->where('tenant_id', $tenantId)
+                ->exists();
+
+            if ($hasMappings) {
+                throw $e;
+            }
+
+            foreach ($legacyCodes as $code) {
+                $account = $this->accountingService->getAccountByCode($code);
+                if ($account) {
+                    return $account;
+                }
+            }
+
+            return null;
+        }
+    }
+
+    /**
+     * Resolve the leaf Fixed Assets account via AccountResolver (1202 preferred, fallback to 1200).
+     */
+    private function resolveFixedAssetAccount(?int $tenantId = null)
+    {
+        $tenantId = $tenantId ?? TenantContext::id();
+        $account = $this->resolveAccount('fixed_asset_cost', $tenantId, ['1202', '1200']);
 
         if (!$account) {
             throw new \Exception(___('Fixed Assets account (1202/1200) is missing from Chart of Accounts.'));
@@ -167,11 +201,16 @@ class FixedAssetService
      */
     private function recordAssetPurchase(FixedAsset $asset)
     {
-        $fixedAssetAccount = $this->resolveFixedAssetAccount();
-        $cashAccount = $this->accountingService->getAccountByCode('1101'); // Cash account
+        $tenantId = (int) ($asset->tenant_id ?? TenantContext::id());
+        $fixedAssetAccount = $this->resolveFixedAssetAccount($tenantId);
 
-        if (!$cashAccount) {
-            throw new \Exception(___('Cash account (1101) is missing from Chart of Accounts.'));
+        $isBank = strtolower((string) ($asset->payment_method ?? 'cash')) === 'bank';
+        $paymentAccount = $isBank
+            ? $this->resolveAccount('bank', $tenantId, ['1102', '1101'])
+            : $this->resolveAccount('cash', $tenantId, ['1101']);
+
+        if (!$paymentAccount) {
+            throw new \Exception(___($isBank ? 'Bank account (1102) is missing from Chart of Accounts.' : 'Cash account (1101) is missing from Chart of Accounts.'));
         }
 
         $items = [
@@ -182,7 +221,7 @@ class FixedAssetService
                 'description' => ___('Purchase of fixed asset: ') . $asset->name
             ],
             [
-                'account_id' => $cashAccount->id,
+                'account_id' => $paymentAccount->id,
                 'debit' => 0,
                 'credit' => $asset->purchase_cost,
                 'description' => ___('Payment for fixed asset: ') . $asset->name
@@ -203,8 +242,9 @@ class FixedAssetService
      */
     private function recordDepreciationEntry(FixedAsset $asset, $amount, ?string $date = null)
     {
-        $depreciationExpenseAccount = $this->accountingService->getAccountByCode('5200'); // Depreciation Expense
-        $accumulatedDepreciationAccount = $this->accountingService->getAccountByCode('1201'); // Accumulated Depreciation
+        $tenantId = (int) ($asset->tenant_id ?? TenantContext::id());
+        $depreciationExpenseAccount = $this->resolveAccount('depreciation_expense', $tenantId, ['5200']);
+        $accumulatedDepreciationAccount = $this->resolveAccount('accumulated_depreciation', $tenantId, ['1201']);
 
         if (!$depreciationExpenseAccount || !$accumulatedDepreciationAccount) {
             throw new \Exception(___('Depreciation accounts (5200/1201) are missing from Chart of Accounts.'));
@@ -239,15 +279,25 @@ class FixedAssetService
      */
     private function recordAssetDisposal(FixedAsset $asset)
     {
+        $tenantId = (int) ($asset->tenant_id ?? TenantContext::id());
         $accumulatedDepreciation = (float) $asset->calculateAccumulatedDepreciation();
         $netBookValue = (float) $asset->purchase_cost - $accumulatedDepreciation;
         $disposalValue = (float) ($asset->disposal_value ?? 0);
         $gainLoss = $disposalValue - $netBookValue;
 
-        $fixedAssetAccount = $this->resolveFixedAssetAccount();
-        $accumulatedDepreciationAccount = $this->accountingService->getAccountByCode('1201');
-        $cashAccount = $this->accountingService->getAccountByCode('1101');
-        $gainLossAccount = $this->accountingService->getAccountByCode($gainLoss >= 0 ? '4200' : '5300');
+        $fixedAssetAccount = $this->resolveFixedAssetAccount($tenantId);
+        $accumulatedDepreciationAccount = $this->resolveAccount('accumulated_depreciation', $tenantId, ['1201']);
+        $isBank = strtolower((string) ($asset->payment_method ?? 'cash')) === 'bank';
+        $cashAccount = $isBank
+            ? $this->resolveAccount('bank', $tenantId, ['1102', '1101'])
+            : $this->resolveAccount('cash', $tenantId, ['1101']);
+
+        $gainLossAccount = null;
+        if ($gainLoss != 0) {
+            $gainLossAccount = $gainLoss > 0
+                ? $this->resolveAccount('asset_disposal_gain', $tenantId, ['4200'])
+                : $this->resolveAccount('asset_disposal_loss', $tenantId, ['5300']);
+        }
 
         if (!$accumulatedDepreciationAccount || !$cashAccount || ($gainLoss != 0 && !$gainLossAccount)) {
             throw new \Exception(___('Required disposal accounts (1201/1101/4200/5300) are missing from Chart of Accounts.'));

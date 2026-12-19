@@ -244,6 +244,8 @@ class ErpCycleClosureTest extends TestCase
         $raw = Product::factory()->create(['tenant_id' => $this->tenant->id, 'cost_price' => 20]);
         $finished = Product::factory()->create(['tenant_id' => $this->tenant->id, 'cost_price' => 0]);
 
+        app(InventoryService::class)->adjustStock($raw->id, $this->warehouse->id, 20, 'opening_balance', null, 'Seed raw stock', 20);
+
         $bom = BOM::create(['tenant_id' => $this->tenant->id, 'product_id' => $finished->id]);
         BOMItem::create(['bom_id' => $bom->id, 'product_id' => $raw->id, 'quantity' => 2, 'waste_percentage' => 0]);
 

@@ -110,11 +110,35 @@ class HrService
                 throw new \RuntimeException(___('Already paid'));
             }
 
-            $salaryAccount = $this->accountingService->getAccountByCode('5101')
-                ?? $this->accountingService->getAccountByCode('6100');
-            $paymentCode = $paymentMethod === 'bank' ? '1102' : '1101';
-            $cashAccount = $this->accountingService->getAccountByCode($paymentCode)
-                ?? $this->accountingService->getAccountByCode('1101');
+            $tenantId = (int) ($lockedPayroll->tenant_id ?? TenantContext::id());
+            /** @var AccountResolver $resolver */
+            $resolver = app(AccountResolver::class);
+            $hasMappings = \App\Models\AccountMapping::withoutGlobalScopes()
+                ->where('tenant_id', $tenantId)
+                ->exists();
+
+            try {
+                $salaryAccount = $resolver->salaryExpense(null, null, $tenantId);
+            } catch (\App\Exceptions\MissingAccountMappingException $e) {
+                if ($hasMappings) {
+                    throw $e;
+                }
+                $salaryAccount = $this->accountingService->getAccountByCode('5101')
+                    ?? $this->accountingService->getAccountByCode('6100');
+            }
+
+            try {
+                $cashAccount = $paymentMethod === 'bank'
+                    ? $resolver->bank(null, null, $tenantId)
+                    : $resolver->cash(null, null, $tenantId);
+            } catch (\App\Exceptions\MissingAccountMappingException $e) {
+                if ($hasMappings) {
+                    throw $e;
+                }
+                $paymentCode = $paymentMethod === 'bank' ? '1102' : '1101';
+                $cashAccount = $this->accountingService->getAccountByCode($paymentCode)
+                    ?? $this->accountingService->getAccountByCode('1101');
+            }
 
             if (!$salaryAccount || !$cashAccount) {
                 throw new \RuntimeException(___('Salary Expense (5101/6100) or Cash/Bank (1101/1102) account is missing from Chart of Accounts.'));

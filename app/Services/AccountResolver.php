@@ -30,6 +30,12 @@ class AccountResolver
         'inventory_raw' => ['1104'],
         'inventory_finished' => ['1104'],
         'retained_earnings' => ['3200'],
+        'fixed_asset_cost' => ['1202', '1200'],
+        'accumulated_depreciation' => ['1201'],
+        'depreciation_expense' => ['5200'],
+        'asset_disposal_gain' => ['4200'],
+        'asset_disposal_loss' => ['5300'],
+        'salary_expense' => ['5101', '6100'],
     ];
 
     /**
@@ -314,5 +320,35 @@ class AccountResolver
     public function retainedEarnings(?Product $product = null, ?int $warehouseId = null, ?int $tenantId = null): Account
     {
         return $this->resolve('retained_earnings', $product, $warehouseId, $tenantId);
+    }
+
+    public function fixedAssetCost(?Product $product = null, ?int $warehouseId = null, ?int $tenantId = null): Account
+    {
+        return $this->resolve('fixed_asset_cost', $product, $warehouseId, $tenantId);
+    }
+
+    public function accumulatedDepreciation(?Product $product = null, ?int $warehouseId = null, ?int $tenantId = null): Account
+    {
+        return $this->resolve('accumulated_depreciation', $product, $warehouseId, $tenantId);
+    }
+
+    public function depreciationExpense(?Product $product = null, ?int $warehouseId = null, ?int $tenantId = null): Account
+    {
+        return $this->resolve('depreciation_expense', $product, $warehouseId, $tenantId);
+    }
+
+    public function assetDisposalGain(?Product $product = null, ?int $warehouseId = null, ?int $tenantId = null): Account
+    {
+        return $this->resolve('asset_disposal_gain', $product, $warehouseId, $tenantId);
+    }
+
+    public function assetDisposalLoss(?Product $product = null, ?int $warehouseId = null, ?int $tenantId = null): Account
+    {
+        return $this->resolve('asset_disposal_loss', $product, $warehouseId, $tenantId);
+    }
+
+    public function salaryExpense(?Product $product = null, ?int $warehouseId = null, ?int $tenantId = null): Account
+    {
+        return $this->resolve('salary_expense', $product, $warehouseId, $tenantId);
     }
 }
